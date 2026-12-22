@@ -19,7 +19,7 @@ export function TopBar({
 
   return (
     <header className="sticky top-0 z-30 border-b border-[#DFE3E8] bg-[#FFFFFF]/95 backdrop-blur-sm">
-      <div className="mx-auto flex h-14 max-w-[1280px] items-center justify-between gap-2 px-3 sm:h-16 sm:gap-8 sm:px-6 lg:px-8">
+      <div className="mx-auto flex h-14 max-w-[1280px] items-center justify-between gap-2 px-4 sm:h-16 sm:gap-8 sm:px-6 lg:px-8 2xl:max-w-[1440px]">
         <button
           type="button"
           onClick={() => onSelectView('studio')}

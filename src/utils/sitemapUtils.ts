@@ -1,5 +1,13 @@
 import type { AppView, StudioMode } from '../types/studio';
 
+export type SitemapGroup = 'Studio' | 'Library' | 'Resources';
+
+export const SITEMAP_GROUPS: readonly SitemapGroup[] = [
+  'Studio',
+  'Library',
+  'Resources',
+] as const;
+
 export interface SitemapRoute {
   path: string;
   view: AppView;
@@ -9,7 +17,8 @@ export interface SitemapRoute {
   description: string;
   changefreq: 'daily' | 'weekly' | 'monthly';
   priority: string;
-  group: 'Studio' | 'Library' | 'Resources';
+  group: SitemapGroup;
+  keywords?: readonly string[];
 }
 
 export const SITEMAP_ROUTES: readonly SitemapRoute[] = [
@@ -24,6 +33,7 @@ export const SITEMAP_ROUTES: readonly SitemapRoute[] = [
     changefreq: 'weekly',
     priority: '1.0',
     group: 'Studio',
+    keywords: ['tts', 'narration', 'voiceover', 'speech', 'audio'],
   },
   {
     path: '/dialogue',
@@ -36,6 +46,7 @@ export const SITEMAP_ROUTES: readonly SitemapRoute[] = [
     changefreq: 'weekly',
     priority: '0.9',
     group: 'Studio',
+    keywords: ['hosts', 'conversation', 'script', 'multi-speaker', 'dialogue'],
   },
   {
     path: '/voices',
@@ -47,6 +58,7 @@ export const SITEMAP_ROUTES: readonly SitemapRoute[] = [
     changefreq: 'monthly',
     priority: '0.8',
     group: 'Resources',
+    keywords: ['kore', 'puck', 'charon', 'fenrir', 'zephyr', 'cues', 'preview'],
   },
   {
     path: '/saved',
@@ -58,6 +70,7 @@ export const SITEMAP_ROUTES: readonly SitemapRoute[] = [
     changefreq: 'weekly',
     priority: '0.7',
     group: 'Library',
+    keywords: ['drafts', 'recordings', 'wav', 'download', 'history'],
   },
   {
     path: '/sitemap',
@@ -69,6 +82,7 @@ export const SITEMAP_ROUTES: readonly SitemapRoute[] = [
     changefreq: 'monthly',
     priority: '0.4',
     group: 'Resources',
+    keywords: ['xml', 'robots', 'seo', 'index', 'routes', 'directory'],
   },
 ] as const;
 
@@ -97,10 +111,14 @@ export function normalizeBaseUrl(rawUrl: string): string {
   }
 }
 
-export function resolveRouteFromPath(pathname: string): SitemapRoute {
-  const normalized = pathname.replace(/\/+$/, '') || '/';
-  const match = SITEMAP_ROUTES.find((route) => route.path === normalized);
-  return match ?? SITEMAP_ROUTES[0];
+export function resolveRouteFromPath(
+  pathname: string,
+  routes: readonly SitemapRoute[] = SITEMAP_ROUTES
+): SitemapRoute {
+  const cleanPath = pathname.split('?')[0].split('#')[0];
+  const normalized = cleanPath.replace(/\/+$/, '') || '/';
+  const match = routes.find((route) => route.path === normalized);
+  return match ?? routes[0];
 }
 
 export function getPathForView(view: AppView, mode: StudioMode): string {
@@ -116,8 +134,70 @@ export function getPathForView(view: AppView, mode: StudioMode): string {
   return '/sitemap';
 }
 
+export function filterSitemapRoutes(
+  routes: readonly SitemapRoute[],
+  query: string,
+  group: 'All' | SitemapGroup
+): SitemapRoute[] {
+  const normalizedQuery = query.trim().toLowerCase();
+  return routes.filter((route) => {
+    if (group !== 'All' && route.group !== group) return false;
+    if (!normalizedQuery) return true;
+    return (
+      route.title.toLowerCase().includes(normalizedQuery) ||
+      route.path.toLowerCase().includes(normalizedQuery) ||
+      route.description.toLowerCase().includes(normalizedQuery) ||
+      route.group.toLowerCase().includes(normalizedQuery) ||
+      Boolean(route.keywords?.some((kw) => kw.toLowerCase().includes(normalizedQuery)))
+    );
+  });
+}
+
+export function groupSitemapRoutes(
+  routes: readonly SitemapRoute[]
+): Array<{ group: SitemapGroup; routes: SitemapRoute[] }> {
+  return SITEMAP_GROUPS.map((group) => ({
+    group,
+    routes: routes.filter((route) => route.group === group),
+  })).filter((entry) => entry.routes.length > 0);
+}
+
 export function buildSitemapXml(
   baseUrl: string,
+  lastModDate: string = new Date().toISOString().slice(0, 10),
+  routes: readonly SitemapRoute[] = SITEMAP_ROUTES
+): string {
+  const origin = normalizeBaseUrl(baseUrl);
+  const safeLastMod = /^\d{4}-\d{2}-\d{2}$/.test(lastModDate)
+    ? lastModDate
+    : new Date().toISOString().slice(0, 10);
+
+  const entries = routes
+    .map((route) => {
+      const loc = `${origin}${route.path}`;
+      return [
+        '  <url>',
+        `    <loc>${escapeXml(loc)}</loc>`,
+        `    <lastmod>${escapeXml(safeLastMod)}</lastmod>`,
+        `    <changefreq>${route.changefreq}</changefreq>`,
+        `    <priority>${route.priority}</priority>`,
+        '  </url>',
+      ].join('\n');
+    })
+    .join('\n');
+
+  return [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+    entries,
+    '</urlset>',
+    '',
+  ].join('\n');
+}
+
+export function buildSitemapIndexXml(
+  baseUrl: string,
+  sitemapPaths: readonly string[],
   lastModDate: string = new Date().toISOString().slice(0, 10)
 ): string {
   const origin = normalizeBaseUrl(baseUrl);
@@ -125,23 +205,23 @@ export function buildSitemapXml(
     ? lastModDate
     : new Date().toISOString().slice(0, 10);
 
-  const entries = SITEMAP_ROUTES.map((route) => {
-    const loc = `${origin}${route.path}`;
-    return [
-      '  <url>',
-      `    <loc>${escapeXml(loc)}</loc>`,
-      `    <lastmod>${escapeXml(safeLastMod)}</lastmod>`,
-      `    <changefreq>${route.changefreq}</changefreq>`,
-      `    <priority>${route.priority}</priority>`,
-      '  </url>',
-    ].join('\n');
-  }).join('\n');
+  const entries = sitemapPaths
+    .map((path) => {
+      const cleanPath = path.startsWith('/') ? path : `/${path}`;
+      return [
+        '  <sitemap>',
+        `    <loc>${escapeXml(`${origin}${cleanPath}`)}</loc>`,
+        `    <lastmod>${escapeXml(safeLastMod)}</lastmod>`,
+        '  </sitemap>',
+      ].join('\n');
+    })
+    .join('\n');
 
   return [
     '<?xml version="1.0" encoding="UTF-8"?>',
-    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+    '<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
     entries,
-    '</urlset>',
+    '</sitemapindex>',
     '',
   ].join('\n');
 }

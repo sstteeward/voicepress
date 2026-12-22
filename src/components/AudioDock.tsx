@@ -42,6 +42,7 @@ export function AudioDock({
   const [playbackRate, setPlaybackRate] = useState(1);
   const [isMuted, setIsMuted] = useState(false);
   const [peaks, setPeaks] = useState<number[]>([]);
+  const [canvasResizeKey, setCanvasResizeKey] = useState(0);
 
   useEffect(() => {
     setIsPlaying(false);
@@ -88,6 +89,27 @@ export function AudioDock({
       audio.play().catch(() => {});
     }
   }, [seekRequest]);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas || typeof ResizeObserver === 'undefined') return;
+    let rafId = 0;
+    let lastWidth = 0;
+    const observer = new ResizeObserver((entries) => {
+      const nextWidth = Math.round(entries[0]?.contentRect.width ?? 0);
+      if (nextWidth === lastWidth) return;
+      lastWidth = nextWidth;
+      if (rafId) cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(() => {
+        setCanvasResizeKey((k) => k + 1);
+      });
+    });
+    observer.observe(canvas);
+    return () => {
+      observer.disconnect();
+      if (rafId) cancelAnimationFrame(rafId);
+    };
+  }, []);
 
   // Draw crisp vertical waveform bars on canvas
   useEffect(() => {
@@ -138,7 +160,7 @@ export function AudioDock({
       ctx.roundRect(x, y, barWidth, barH, 1.5);
       ctx.fill();
     });
-  }, [peaks, currentTime, duration, activeAudio]);
+  }, [peaks, currentTime, duration, activeAudio, canvasResizeKey]);
 
   const togglePlay = () => {
     const audio = audioRef.current;
@@ -204,7 +226,7 @@ export function AudioDock({
         />
       )}
 
-      <div className="mx-auto flex max-w-[1280px] items-center gap-3 px-4 py-2.5 sm:gap-5 sm:px-6 sm:py-3 lg:px-8">
+      <div className="mx-auto flex max-w-[1280px] items-center gap-3 px-4 pt-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom,0px))] sm:gap-5 sm:px-6 sm:pt-3 sm:pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] lg:px-8 2xl:max-w-[1440px]">
         {/* Track summary */}
         <div className="hidden w-64 shrink-0 lg:block xl:w-80">
           {isGenerating ? (

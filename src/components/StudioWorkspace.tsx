@@ -283,8 +283,8 @@ export function StudioWorkspace({
     role === 'A' ? hosts[0].name.trim() || 'Host A' : hosts[1].name.trim() || 'Host B';
 
   return (
-    <main className="mx-auto max-w-[1280px] px-4 pt-6 pb-8 sm:px-6 lg:px-8">
-      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_396px] lg:items-start xl:gap-10">
+    <main className="mx-auto w-full max-w-[1280px] px-4 pt-5 pb-8 sm:px-6 sm:pt-6 lg:px-8 2xl:max-w-[1440px]">
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start lg:gap-7 xl:grid-cols-[minmax(0,1fr)_396px] xl:gap-10 2xl:grid-cols-[minmax(0,1fr)_420px]">
         {/* Main Editorial Writing & Script Sheet */}
         <div className="min-w-0">
           {/* Mode Switcher & Template Strip */}
@@ -303,7 +303,7 @@ export function StudioWorkspace({
                   }
                 )
               }
-              className="flex items-center gap-1 rounded-lg bg-[#E9ECEF] p-1"
+              className="grid w-full grid-cols-2 items-center gap-1 rounded-lg bg-[#E9ECEF] p-1 sm:flex sm:w-auto"
             >
               <button
                 id="studio-mode-tab-narrator"
@@ -380,7 +380,7 @@ export function StudioWorkspace({
                   ? 'Give this speech a title...'
                   : 'Give this episode a title...'
               }
-              className="font-display block w-full resize-none border-0 bg-transparent p-0 text-[28px] leading-[1.15] font-semibold tracking-tight text-[#111315] placeholder:text-[#9CA3AF] focus:outline-none sm:text-[36px] sm:leading-[1.12]"
+              className="font-display block w-full resize-none border-0 bg-transparent p-0 text-[clamp(1.65rem,3vw,2.35rem)] leading-[1.15] font-semibold tracking-tight text-[#111315] placeholder:text-[#9CA3AF] focus:outline-none sm:leading-[1.12]"
             />
 
             <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[#68707A]">
@@ -981,7 +981,7 @@ export function StudioWorkspace({
         <aside className="space-y-4 lg:sticky lg:top-20">
           <div className="overflow-hidden rounded-2xl border border-[#DFE3E8] bg-white">
             {/* Editorial studio header photo */}
-            <div className="relative aspect-[21/6] w-full overflow-hidden bg-[#EAECEF]">
+            <div className="relative aspect-[21/5] w-full overflow-hidden bg-[#EAECEF]">
               {!coverFailed ? (
                 <img
                   src={STUDIO_COVER_URL}
@@ -1012,7 +1012,7 @@ export function StudioWorkspace({
                   />
                 </div>
               ) : (
-                <div className="space-y-4">
+                <div className="space-y-3.5">
                   {/* Voice quick-picker + inline preview */}
                   <div>
                     <div className="mb-1.5 flex items-center justify-between gap-2">
@@ -1050,7 +1050,7 @@ export function StudioWorkspace({
                     <div
                       role="group"
                       aria-label="Select voice"
-                      className="grid grid-cols-5 gap-1 rounded-lg bg-[#EAECEF] p-1"
+                      className="grid grid-cols-3 gap-1 rounded-lg bg-[#EAECEF] p-1 min-[420px]:grid-cols-5"
                     >
                       {VOICE_PROFILES.map((voice) => {
                         const active = narrator.voice === voice.id;
@@ -1114,8 +1114,8 @@ export function StudioWorkspace({
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-2.5">
-                    <div>
+                  <div className="grid grid-cols-1 gap-2.5 min-[420px]:grid-cols-[minmax(0,0.84fr)_minmax(0,1.16fr)]">
+                    <div className="min-w-0">
                       <label
                         htmlFor="narrator-language"
                         className="mb-1.5 block text-xs font-medium text-[#4A515A]"
@@ -1131,7 +1131,7 @@ export function StudioWorkspace({
                             language: e.target.value,
                           })
                         }
-                        className="w-full rounded-lg border border-[#D4D9DF] bg-white px-2.5 py-2 text-[13px] text-[#111315] focus:border-[#C43A28] focus:outline-none"
+                        className="w-full rounded-lg border border-[#D4D9DF] bg-white px-2 py-2 text-[12.5px] text-[#111315] focus:border-[#C43A28] focus:outline-none sm:px-2.5 sm:text-[13px] lg:px-2 lg:text-[12.5px] xl:px-2.5 xl:text-[13px]"
                       >
                         {LANGUAGE_OPTIONS.map((lang) => (
                           <option key={lang.code} value={lang.code}>
@@ -1141,7 +1141,7 @@ export function StudioWorkspace({
                       </select>
                     </div>
 
-                    <div>
+                    <div className="min-w-0">
                       <label
                         htmlFor="narrator-style-preset"
                         className="mb-1.5 block text-xs font-medium text-[#4A515A]"
@@ -1152,7 +1152,7 @@ export function StudioWorkspace({
                         id="narrator-style-preset"
                         value={narrator.stylePresetId}
                         onChange={(e) => handleNarratorPresetChange(e.target.value)}
-                        className="w-full rounded-lg border border-[#D4D9DF] bg-white px-2.5 py-2 text-[13px] text-[#111315] focus:border-[#C43A28] focus:outline-none"
+                        className="w-full rounded-lg border border-[#D4D9DF] bg-white px-2 py-2 text-[12.5px] text-[#111315] focus:border-[#C43A28] focus:outline-none sm:px-2.5 sm:text-[13px] lg:px-2 lg:text-[12.5px] xl:px-2.5 xl:text-[13px]"
                       >
                         {VOICE_STYLE_PRESETS.filter(
                           (p) => p.bestFor !== 'podcast'
@@ -1200,12 +1200,12 @@ export function StudioWorkspace({
                 </div>
               )}
 
-              <div className="mt-5 space-y-2.5 border-t border-[#E6E9ED] pt-5">
+              <div className="mt-4 space-y-2 border-t border-[#E6E9ED] pt-4">
                 <button
                   type="button"
                   disabled={isGenerating}
                   onClick={onGenerateAudio}
-                  className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#C43A28] px-4 py-3 text-sm font-semibold text-white transition-colors duration-150 hover:bg-[#A82E1E] disabled:cursor-not-allowed disabled:opacity-60"
+                  className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg bg-[#C43A28] px-4 py-2.5 text-sm font-semibold text-white transition-colors duration-150 hover:bg-[#A82E1E] disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {isGenerating && !isPreviewingVoice ? (
                     <>
@@ -1224,7 +1224,7 @@ export function StudioWorkspace({
                 <button
                   type="button"
                   onClick={onSaveDraft}
-                  className="flex w-full items-center justify-center gap-2 rounded-lg border border-[#D4D9DF] bg-white px-4 py-2.5 text-sm font-medium text-[#111315] transition-colors hover:border-[#111315] hover:bg-[#F6F7F8]"
+                  className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg border border-[#D4D9DF] bg-white px-4 py-2 text-sm font-medium text-[#111315] transition-colors hover:border-[#111315] hover:bg-[#F6F7F8]"
                 >
                   {savedFlash ? (
                     <>

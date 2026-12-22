@@ -3,9 +3,12 @@ import { describe, it } from 'node:test';
 import {
   SITEMAP_ROUTES,
   buildRobotsTxt,
+  buildSitemapIndexXml,
   buildSitemapXml,
   escapeXml,
+  filterSitemapRoutes,
   getPathForView,
+  groupSitemapRoutes,
   normalizeBaseUrl,
   resolveRouteFromPath,
 } from './sitemapUtils.ts';
@@ -27,10 +30,10 @@ describe('sitemapUtils', () => {
     assert.equal(normalizeBaseUrl(''), 'http://localhost:3000');
   });
 
-  it('resolves known routes with or without trailing slashes', () => {
+  it('resolves known routes with trailing slashes, queries, or hashes', () => {
     assert.equal(resolveRouteFromPath('/').view, 'studio');
     assert.equal(resolveRouteFromPath('/').mode, 'narrator');
-    assert.equal(resolveRouteFromPath('/dialogue/').mode, 'podcast');
+    assert.equal(resolveRouteFromPath('/dialogue/?tab=source#top').mode, 'podcast');
     assert.equal(resolveRouteFromPath('/saved').view, 'library');
     assert.equal(resolveRouteFromPath('/voices/').view, 'voices');
     assert.equal(resolveRouteFromPath('/sitemap').view, 'sitemap');
@@ -45,6 +48,24 @@ describe('sitemapUtils', () => {
     assert.equal(getPathForView('sitemap', 'narrator'), '/sitemap');
   });
 
+  it('filters and groups routes cleanly for scalable directories', () => {
+    assert.equal(filterSitemapRoutes(SITEMAP_ROUTES, '', 'All').length, SITEMAP_ROUTES.length);
+    assert.deepEqual(
+      filterSitemapRoutes(SITEMAP_ROUTES, '', 'Studio').map((r) => r.path),
+      ['/', '/dialogue']
+    );
+    assert.deepEqual(
+      filterSitemapRoutes(SITEMAP_ROUTES, 'charon', 'All').map((r) => r.path),
+      ['/voices']
+    );
+    assert.equal(filterSitemapRoutes(SITEMAP_ROUTES, 'nonexistent-xyz', 'All').length, 0);
+
+    const grouped = groupSitemapRoutes(filterSitemapRoutes(SITEMAP_ROUTES, '', 'Library'));
+    assert.equal(grouped.length, 1);
+    assert.equal(grouped[0].group, 'Library');
+    assert.equal(grouped[0].routes[0].path, '/saved');
+  });
+
   it('builds valid Sitemap 0.9 XML containing every route', () => {
     const xml = buildSitemapXml('https://voicepress.app/extra', '2026-12-21');
     assert.ok(xml.startsWith('<?xml version="1.0" encoding="UTF-8"?>'));
@@ -55,6 +76,18 @@ describe('sitemapUtils', () => {
     }
     assert.ok(xml.includes('<lastmod>2026-12-21</lastmod>'));
     assert.ok(xml.trim().endsWith('</urlset>'));
+  });
+
+  it('builds valid sitemapindex XML for multi-sitemap scaling', () => {
+    const indexXml = buildSitemapIndexXml(
+      'https://voicepress.app',
+      ['/sitemap.xml', 'sitemap-voices.xml'],
+      '2026-12-21'
+    );
+    assert.ok(indexXml.includes('<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'));
+    assert.ok(indexXml.includes('<loc>https://voicepress.app/sitemap.xml</loc>'));
+    assert.ok(indexXml.includes('<loc>https://voicepress.app/sitemap-voices.xml</loc>'));
+    assert.ok(indexXml.trim().endsWith('</sitemapindex>'));
   });
 
   it('builds robots.txt pointing to sitemap.xml and disallowing /api/', () => {

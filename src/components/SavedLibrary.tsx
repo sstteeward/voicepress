@@ -37,10 +37,10 @@ export function SavedLibrary({
   }, [episodes, query, modeFilter]);
 
   return (
-    <main className="mx-auto max-w-[1040px] px-4 pt-10 pb-8 sm:px-6 lg:px-8">
+    <main className="mx-auto w-full max-w-[1040px] px-4 pt-8 pb-8 sm:px-6 sm:pt-10 lg:px-8 2xl:max-w-[1200px]">
       <div className="flex flex-col gap-6 border-b border-[#DFE3E8] pb-7 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="font-display text-3xl font-semibold tracking-tight text-[#111315] sm:text-4xl">
+          <h1 className="font-display text-[clamp(1.85rem,3vw,2.5rem)] leading-[1.1] font-semibold tracking-tight text-[#111315]">
             Saved Audio
           </h1>
           <p className="mt-2 max-w-xl text-sm leading-relaxed text-[#4A515A]">

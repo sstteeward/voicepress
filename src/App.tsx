@@ -602,13 +602,14 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen bg-[#F6F7F8] text-[#111315]">
+    <div className="flex min-h-dvh flex-col bg-[#F6F7F8] text-[#111315]">
       <TopBar
         activeView={activeView}
         onSelectView={setActiveView}
         savedCount={episodes.length}
       />
 
+      <div className="flex-1">
       {activeView === 'studio' && (
         <StudioWorkspace
           mode={mode}
@@ -670,11 +671,14 @@ export default function App() {
       {activeView === 'sitemap' && (
         <SitemapView onNavigate={handleNavigate} />
       )}
+      </div>
 
       <nav
         aria-label="Site directory"
-        className={`mx-auto border-t border-[#DFE3E8] px-4 pt-5 pb-24 sm:px-6 sm:pb-28 lg:px-8 ${
-          activeView === 'studio' ? 'max-w-[1280px]' : 'max-w-[1040px]'
+        className={`mx-auto w-full border-t border-[#DFE3E8] px-4 pt-5 pb-[calc(5.5rem+env(safe-area-inset-bottom,0px))] sm:px-6 sm:pb-[calc(6.25rem+env(safe-area-inset-bottom,0px))] lg:px-8 ${
+          activeView === 'studio'
+            ? 'max-w-[1280px] 2xl:max-w-[1440px]'
+            : 'max-w-[1040px] 2xl:max-w-[1200px]'
         }`}
       >
         <div className="flex flex-col gap-3 text-xs text-[#68707A] sm:flex-row sm:items-center sm:justify-between">
@@ -689,7 +693,7 @@ export default function App() {
                 e.preventDefault();
                 handleNavigate('studio', 'narrator');
               }}
-              className="transition-colors hover:text-[#111315]"
+              className="inline-flex min-h-[36px] items-center transition-colors hover:text-[#111315] sm:min-h-0"
             >
               Text to Speech
             </a>
@@ -700,7 +704,7 @@ export default function App() {
                 e.preventDefault();
                 handleNavigate('studio', 'podcast');
               }}
-              className="transition-colors hover:text-[#111315]"
+              className="inline-flex min-h-[36px] items-center transition-colors hover:text-[#111315] sm:min-h-0"
             >
               Two-Host Dialogue
             </a>
@@ -711,7 +715,7 @@ export default function App() {
                 e.preventDefault();
                 handleNavigate('voices');
               }}
-              className="transition-colors hover:text-[#111315]"
+              className="inline-flex min-h-[36px] items-center transition-colors hover:text-[#111315] sm:min-h-0"
             >
               Voice Guide
             </a>
@@ -722,7 +726,7 @@ export default function App() {
                 e.preventDefault();
                 handleNavigate('library');
               }}
-              className="transition-colors hover:text-[#111315]"
+              className="inline-flex min-h-[36px] items-center transition-colors hover:text-[#111315] sm:min-h-0"
             >
               Saved Audio
             </a>
@@ -733,7 +737,7 @@ export default function App() {
                 e.preventDefault();
                 handleNavigate('sitemap');
               }}
-              className={`transition-colors hover:text-[#111315] ${
+              className={`inline-flex min-h-[36px] items-center transition-colors hover:text-[#111315] sm:min-h-0 ${
                 activeView === 'sitemap' ? 'font-semibold text-[#C43A28]' : ''
               }`}
             >
@@ -741,7 +745,7 @@ export default function App() {
             </a>
             <a
               href="/sitemap.xml"
-              className="font-mono text-[11px] transition-colors hover:text-[#111315]"
+              className="font-mono inline-flex min-h-[36px] items-center text-[11px] transition-colors hover:text-[#111315] sm:min-h-0"
             >
               XML
             </a>
