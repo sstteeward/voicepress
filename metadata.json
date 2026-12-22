@@ -1,0 +1,6 @@
+{
+  "name": "Voicepress",
+  "description": "Text to speech and two-host dialogue studio powered by Gemini TTS.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

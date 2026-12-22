@@ -1,0 +1,1267 @@
+import { useEffect, useRef, useState } from 'react';
+import {
+  ArrowDown,
+  ArrowUp,
+  Bookmark,
+  Check,
+  Loader2,
+  Mic,
+  Play,
+  Plus,
+  Trash2,
+  Upload,
+  Wand2,
+} from 'lucide-react';
+import type {
+  ActiveAudioState,
+  DialogueTurn,
+  GeminiVoice,
+  HostConfig,
+  NarratorConfig,
+  NarratorEngine,
+  PodcastSubTab,
+  SampleTemplate,
+  ScriptLength,
+  ScriptTone,
+  StudioMode,
+} from '../types/studio';
+import {
+  LANGUAGE_OPTIONS,
+  SAMPLE_TEMPLATES,
+  SCRIPT_LENGTH_OPTIONS,
+  SCRIPT_TONE_OPTIONS,
+  STUDIO_COVER_URL,
+  VOCAL_CUES,
+  VOICE_PROFILES,
+  VOICE_STYLE_PRESETS,
+} from '../data/voices';
+import {
+  cleanArticleText,
+  computeTurnTimings,
+  countWords,
+  createTurnId,
+  estimateDurationSeconds,
+  findActiveTurnId,
+  formatTimecode,
+  formatTurnsToRawScript,
+  getDialogueWordCount,
+  insertCueIntoText,
+  parseRawScript,
+  splitArticleIntoParagraphs,
+} from '../utils/scriptUtils';
+import { HostCard } from './HostCard';
+import { AutoTextarea } from './AutoTextarea';
+import { TranscribeModal } from './TranscribeModal';
+import { handleTabListKeyDown } from '../utils/tabKeyboard';
+
+interface StudioWorkspaceProps {
+  mode: StudioMode;
+  onModeChange: (mode: StudioMode) => void;
+  title: string;
+  onTitleChange: (title: string) => void;
+  sourceText: string;
+  onSourceTextChange: (text: string) => void;
+  turns: DialogueTurn[];
+  onTurnsChange: (turns: DialogueTurn[]) => void;
+  hosts: [HostConfig, HostConfig];
+  onHostsChange: (hosts: [HostConfig, HostConfig]) => void;
+  narrator: NarratorConfig;
+  onNarratorChange: (narrator: NarratorConfig) => void;
+  scriptTone: ScriptTone;
+  onScriptToneChange: (tone: ScriptTone) => void;
+  scriptLength: ScriptLength;
+  onScriptLengthChange: (length: ScriptLength) => void;
+  includeCues: boolean;
+  onIncludeCuesChange: (include: boolean) => void;
+  onApplyTemplate: (template: SampleTemplate, onApplied?: () => void) => void;
+  onConvertScript: () => Promise<boolean>;
+  isConverting: boolean;
+  onGenerateAudio: () => Promise<void>;
+  isGenerating: boolean;
+  onPreviewVoice: (
+    voice: GeminiVoice,
+    sampleLine: string,
+    style: string,
+    language?: string
+  ) => Promise<void>;
+  isPreviewingVoice: boolean;
+  errorMessage: string | null;
+  onClearError: () => void;
+  onSaveDraft: () => void;
+  savedFlash: boolean;
+  activeAudio: ActiveAudioState | null;
+  currentTime: number;
+  onSeekToTime: (time: number) => void;
+}
+
+export function StudioWorkspace({
+  mode,
+  onModeChange,
+  title,
+  onTitleChange,
+  sourceText,
+  onSourceTextChange,
+  turns,
+  onTurnsChange,
+  hosts,
+  onHostsChange,
+  narrator,
+  onNarratorChange,
+  scriptTone,
+  onScriptToneChange,
+  scriptLength,
+  onScriptLengthChange,
+  includeCues,
+  onIncludeCuesChange,
+  onApplyTemplate,
+  onConvertScript,
+  isConverting,
+  onGenerateAudio,
+  isGenerating,
+  onPreviewVoice,
+  isPreviewingVoice,
+  errorMessage,
+  onClearError,
+  onSaveDraft,
+  savedFlash,
+  activeAudio,
+  currentTime,
+  onSeekToTime,
+}: StudioWorkspaceProps) {
+  const [subTab, setSubTab] = useState<PodcastSubTab>('dialogue');
+  const [rawDraft, setRawDraft] = useState('');
+  const [showParagraphPreview, setShowParagraphPreview] = useState(false);
+  const [coverFailed, setCoverFailed] = useState(false);
+  const [rawNotice, setRawNotice] = useState<string | null>(null);
+  const [transcribeOpen, setTranscribeOpen] = useState(false);
+
+  const activeTurnIdRef = useRef<string | null>(null);
+  const cursorRef = useRef<number | null>(null);
+  const ttsTextareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const ttsCursorRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (subTab === 'raw') {
+      setRawDraft(formatTurnsToRawScript(turns, hosts));
+      setRawNotice(null);
+    }
+  }, [subTab]);
+
+  const podcastWordCount = getDialogueWordCount(turns);
+  const narratorWordCount = countWords(sourceText);
+  const activeWordCount = mode === 'podcast' ? podcastWordCount : narratorWordCount;
+  const estSeconds = estimateDurationSeconds(activeWordCount);
+
+  const canFollowAlong =
+    mode === 'podcast' &&
+    activeAudio !== null &&
+    activeAudio.mode === 'podcast' &&
+    activeAudio.durationSeconds > 0 &&
+    activeAudio.turnsSnapshot?.length === turns.length;
+
+  const turnTimings = canFollowAlong
+    ? computeTurnTimings(turns, activeAudio.durationSeconds)
+    : [];
+  const playingTurnId = canFollowAlong
+    ? findActiveTurnId(turnTimings, currentTime)
+    : null;
+
+  const paragraphs = splitArticleIntoParagraphs(sourceText);
+
+  const handleTurnTextChange = (id: string, text: string) => {
+    onTurnsChange(turns.map((t) => (t.id === id ? { ...t, text } : t)));
+  };
+
+  const handleToggleSpeaker = (id: string) => {
+    onTurnsChange(
+      turns.map((t) =>
+        t.id === id ? { ...t, speaker: t.speaker === 'A' ? 'B' : 'A' } : t
+      )
+    );
+  };
+
+  const handleMoveTurn = (index: number, delta: -1 | 1) => {
+    const target = index + delta;
+    if (target < 0 || target >= turns.length) return;
+    const next = [...turns];
+    const [item] = next.splice(index, 1);
+    next.splice(target, 0, item);
+    onTurnsChange(next);
+  };
+
+  const handleDeleteTurn = (id: string) => {
+    if (turns.length <= 1) {
+      onTurnsChange([{ ...turns[0], text: '' }]);
+      return;
+    }
+    onTurnsChange(turns.filter((t) => t.id !== id));
+  };
+
+  const handleAddTurn = () => {
+    const nextSpeaker =
+      turns.length > 0 && turns[turns.length - 1].speaker === 'A' ? 'B' : 'A';
+    const nextTurn: DialogueTurn = {
+      id: createTurnId(),
+      speaker: nextSpeaker,
+      text: '',
+    };
+    onTurnsChange([...turns, nextTurn]);
+    activeTurnIdRef.current = nextTurn.id;
+    cursorRef.current = 0;
+  };
+
+  const handleInsertCue = (token: string) => {
+    if (turns.length === 0) return;
+    const targetId =
+      turns.find((t) => t.id === activeTurnIdRef.current)?.id ??
+      turns[turns.length - 1].id;
+    const updated = turns.map((turn) => {
+      if (turn.id !== targetId) return turn;
+      const result = insertCueIntoText(
+        turn.text,
+        token,
+        activeTurnIdRef.current === targetId ? cursorRef.current : null
+      );
+      cursorRef.current = result.nextCursor;
+      return { ...turn, text: result.nextText };
+    });
+    onTurnsChange(updated);
+  };
+
+  const handleApplyRaw = () => {
+    const parsed = parseRawScript(rawDraft, hosts);
+    if (parsed.length === 0) {
+      setRawNotice('Paste at least one line like "Maya: Hello there" before applying.');
+      return;
+    }
+    onTurnsChange(parsed);
+    setRawNotice(null);
+    setSubTab('dialogue');
+  };
+
+  const handleConvertClick = async () => {
+    const ok = await onConvertScript();
+    if (ok) {
+      setSubTab('dialogue');
+    }
+  };
+
+  const handleNarratorPresetChange = (presetId: string) => {
+    const preset = VOICE_STYLE_PRESETS.find((p) => p.id === presetId);
+    onNarratorChange({
+      ...narrator,
+      stylePresetId: presetId,
+      stylePrompt:
+        preset && presetId !== 'custom' ? preset.prompt : narrator.stylePrompt,
+    });
+  };
+
+  const handleInsertTtsCue = (token: string) => {
+    const result = insertCueIntoText(sourceText, token, ttsCursorRef.current);
+    onSourceTextChange(result.nextText);
+    ttsCursorRef.current = result.nextCursor;
+    if (narrator.engine !== 'expressive') {
+      onNarratorChange({ ...narrator, engine: 'expressive' });
+    }
+    requestAnimationFrame(() => {
+      const el = ttsTextareaRef.current;
+      if (el) {
+        el.focus();
+        el.setSelectionRange(result.nextCursor, result.nextCursor);
+      }
+    });
+  };
+
+  const selectedVoiceProfile =
+    VOICE_PROFILES.find((v) => v.id === narrator.voice) ?? VOICE_PROFILES[0];
+  const ttsCharCount = sourceText.length;
+  const TTS_MAX_CHARS = 12000;
+  const ttsCharRatio = Math.min(1, ttsCharCount / TTS_MAX_CHARS);
+  const ttsCues = VOCAL_CUES.filter((cue) => cue.token.startsWith('<'));
+
+  const hostNameFor = (role: 'A' | 'B') =>
+    role === 'A' ? hosts[0].name.trim() || 'Host A' : hosts[1].name.trim() || 'Host B';
+
+  return (
+    <main className="mx-auto max-w-[1280px] px-4 pt-6 pb-8 sm:px-6 lg:px-8">
+      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_396px] lg:items-start xl:gap-10">
+        {/* Main Editorial Writing & Script Sheet */}
+        <div className="min-w-0">
+          {/* Mode Switcher & Template Strip */}
+          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#DFE3E8] pb-5">
+            <div
+              role="tablist"
+              aria-label="Studio mode"
+              onKeyDown={(e) =>
+                handleTabListKeyDown(
+                  e,
+                  ['narrator', 'podcast'] as const,
+                  mode,
+                  (nextMode) => {
+                    onModeChange(nextMode);
+                    onClearError();
+                  }
+                )
+              }
+              className="flex items-center gap-1 rounded-lg bg-[#E9ECEF] p-1"
+            >
+              <button
+                id="studio-mode-tab-narrator"
+                type="button"
+                role="tab"
+                aria-selected={mode === 'narrator'}
+                aria-controls="studio-mode-panel-narrator"
+                tabIndex={mode === 'narrator' ? 0 : -1}
+                onClick={() => {
+                  onModeChange('narrator');
+                  onClearError();
+                }}
+                className={`min-h-[40px] whitespace-nowrap rounded-md px-3.5 py-2 text-xs font-semibold transition-all duration-150 sm:text-sm ${
+                  mode === 'narrator'
+                    ? 'bg-white text-[#111315] shadow-xs'
+                    : 'text-[#4A515A] hover:text-[#111315]'
+                }`}
+              >
+                Text to Speech
+              </button>
+              <button
+                id="studio-mode-tab-podcast"
+                type="button"
+                role="tab"
+                aria-selected={mode === 'podcast'}
+                aria-controls="studio-mode-panel-podcast"
+                tabIndex={mode === 'podcast' ? 0 : -1}
+                onClick={() => {
+                  onModeChange('podcast');
+                  onClearError();
+                }}
+                className={`min-h-[40px] whitespace-nowrap rounded-md px-3.5 py-2 text-xs font-semibold transition-all duration-150 sm:text-sm ${
+                  mode === 'podcast'
+                    ? 'bg-white text-[#111315] shadow-xs'
+                    : 'text-[#4A515A] hover:text-[#111315]'
+                }`}
+              >
+                Two-Host Dialogue
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs sm:gap-x-3">
+              <span className="text-[#68707A]">Samples:</span>
+              {SAMPLE_TEMPLATES.map((tpl) => (
+                <button
+                  key={tpl.id}
+                  type="button"
+                  onClick={() => {
+                    onApplyTemplate(tpl, () => {
+                      if (mode === 'podcast') setSubTab('dialogue');
+                      onClearError();
+                    });
+                  }}
+                  className="inline-flex min-h-[40px] items-center whitespace-nowrap px-1 font-medium text-[#4A515A] underline-offset-4 transition-colors hover:text-[#C43A28] hover:underline sm:min-h-0 sm:px-0"
+                >
+                  {tpl.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Title & Metadata */}
+          <div className="mt-6">
+            <label htmlFor="episode-title" className="sr-only">
+              {mode === 'narrator' ? 'Speech title' : 'Episode title'}
+            </label>
+            <AutoTextarea
+              id="episode-title"
+              rows={1}
+              value={title}
+              onChange={(e) => onTitleChange(e.target.value.replace(/\n/g, ' '))}
+              placeholder={
+                mode === 'narrator'
+                  ? 'Give this speech a title...'
+                  : 'Give this episode a title...'
+              }
+              className="font-display block w-full resize-none border-0 bg-transparent p-0 text-[28px] leading-[1.15] font-semibold tracking-tight text-[#111315] placeholder:text-[#9CA3AF] focus:outline-none sm:text-[36px] sm:leading-[1.12]"
+            />
+
+            <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[#68707A]">
+              <span>
+                {mode === 'podcast'
+                  ? 'Two-host dialogue'
+                  : `${narrator.voice} · ${narrator.engine === 'expressive' ? 'Expressive' : 'Standard Fast'}`}
+              </span>
+              <span aria-hidden="true">·</span>
+              <span className="font-mono tabular-nums">{activeWordCount} words</span>
+              {mode === 'narrator' && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span
+                    className={`font-mono tabular-nums ${
+                      ttsCharCount > TTS_MAX_CHARS ? 'font-semibold text-[#B91C1C]' : ''
+                    }`}
+                  >
+                    {ttsCharCount.toLocaleString()} chars
+                  </span>
+                </>
+              )}
+              <span aria-hidden="true">·</span>
+              <span className="font-mono tabular-nums">
+                ~{formatTimecode(estSeconds)} audio
+              </span>
+              {mode === 'podcast' && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="font-mono tabular-nums">
+                    {turns.length} {turns.length === 1 ? 'turn' : 'turns'}
+                  </span>
+                </>
+              )}
+            </div>
+          </div>
+
+          {/* Two-Host Podcast Editor */}
+          {mode === 'podcast' ? (
+            <div
+              id="studio-mode-panel-podcast"
+              role="tabpanel"
+              aria-labelledby="studio-mode-tab-podcast"
+              className="mt-7"
+            >
+              <div className="flex items-center justify-between gap-4 overflow-x-auto border-b border-[#DFE3E8]">
+                <div
+                  role="tablist"
+                  aria-label="Script view"
+                  onKeyDown={(e) =>
+                    handleTabListKeyDown(
+                      e,
+                      ['dialogue', 'source', 'raw'] as const,
+                      subTab,
+                      setSubTab
+                    )
+                  }
+                  className="flex items-center gap-5 sm:gap-7"
+                >
+                  {(
+                    [
+                      { id: 'dialogue', label: 'Dialogue Script' },
+                      { id: 'source', label: 'Article Source' },
+                      { id: 'raw', label: 'Raw Script' },
+                    ] as const
+                  ).map((tab) => {
+                    const active = subTab === tab.id;
+                    return (
+                      <button
+                        key={tab.id}
+                        id={`podcast-tab-${tab.id}`}
+                        type="button"
+                        role="tab"
+                        aria-selected={active}
+                        aria-controls={`podcast-panel-${tab.id}`}
+                        tabIndex={active ? 0 : -1}
+                        onClick={() => setSubTab(tab.id)}
+                        className={`relative inline-flex min-h-[44px] items-center whitespace-nowrap pb-2 text-sm font-medium transition-colors sm:min-h-0 sm:pb-3 ${
+                          active
+                            ? 'text-[#111315]'
+                            : 'text-[#68707A] hover:text-[#111315]'
+                        }`}
+                      >
+                        {tab.label}
+                        {active && (
+                          <span
+                            aria-hidden="true"
+                            className="absolute right-0 bottom-0 left-0 h-[2px] bg-[#111315]"
+                          />
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {subTab === 'dialogue' && (
+                <div
+                  id="podcast-panel-dialogue"
+                  role="tabpanel"
+                  aria-labelledby="podcast-tab-dialogue"
+                  className="mt-2"
+                >
+                  <div className="divide-y divide-[#E6E9ED]">
+                    {turns.map((turn, index) => {
+                      const isA = turn.speaker === 'A';
+                      const isSpeaking = playingTurnId === turn.id;
+                      const timing = turnTimings[index];
+
+                      return (
+                        <div
+                          key={turn.id}
+                          className={`group rounded-lg py-5 transition-colors ${
+                            isSpeaking ? 'bg-[#FDF4F2] px-3 -mx-3' : ''
+                          }`}
+                        >
+                          <div className="mb-2 flex items-center justify-between gap-3">
+                            <div className="flex items-center gap-2.5">
+                              <button
+                                type="button"
+                                onClick={() => handleToggleSpeaker(turn.id)}
+                                title="Click to switch speaker"
+                                className={`inline-flex min-h-[40px] items-center text-xs font-semibold transition-opacity hover:opacity-75 sm:min-h-0 ${
+                                  isA ? 'text-[#C43A28]' : 'text-[#244F7A]'
+                                }`}
+                              >
+                                {hostNameFor(turn.speaker)}
+                              </button>
+                              <span aria-hidden="true" className="text-xs text-[#C0C6CE]">
+                                ·
+                              </span>
+                              <span className="text-xs text-[#68707A]">
+                                {isA ? hosts[0].voice : hosts[1].voice}
+                              </span>
+                              {timing && (
+                                <>
+                                  <span aria-hidden="true" className="text-xs text-[#C0C6CE]">
+                                    ·
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() => onSeekToTime(timing.startSec)}
+                                    className="font-mono tabular-nums inline-flex min-h-[40px] items-center text-xs text-[#68707A] transition-colors hover:text-[#C43A28] sm:min-h-0"
+                                  >
+                                    {formatTimecode(timing.startSec)}
+                                  </button>
+                                </>
+                              )}
+                            </div>
+
+                            <div className="flex items-center gap-0.5 opacity-80 transition-opacity group-hover:opacity-100 sm:gap-1 sm:opacity-70">
+                              <button
+                                type="button"
+                                aria-label={`Move turn ${index + 1} up`}
+                                disabled={index === 0}
+                                onClick={() => handleMoveTurn(index, -1)}
+                                className="flex h-10 w-10 items-center justify-center rounded-md text-[#68707A] hover:bg-[#EAECEF] hover:text-[#111315] disabled:opacity-30 sm:h-8 sm:w-8"
+                              >
+                                <ArrowUp className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                aria-label={`Move turn ${index + 1} down`}
+                                disabled={index === turns.length - 1}
+                                onClick={() => handleMoveTurn(index, 1)}
+                                className="flex h-10 w-10 items-center justify-center rounded-md text-[#68707A] hover:bg-[#EAECEF] hover:text-[#111315] disabled:opacity-30 sm:h-8 sm:w-8"
+                              >
+                                <ArrowDown className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                aria-label={`Delete turn ${index + 1}`}
+                                onClick={() => handleDeleteTurn(turn.id)}
+                                className="flex h-10 w-10 items-center justify-center rounded-md text-[#68707A] hover:bg-[#FEE2E2] hover:text-[#B91C1C] sm:h-8 sm:w-8"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          </div>
+
+                          <label htmlFor={`turn-text-${turn.id}`} className="sr-only">
+                            Dialogue line {index + 1} for {hostNameFor(turn.speaker)}
+                          </label>
+                          <AutoTextarea
+                            id={`turn-text-${turn.id}`}
+                            rows={1}
+                            value={turn.text}
+                            onFocus={(e) => {
+                              activeTurnIdRef.current = turn.id;
+                              cursorRef.current = e.currentTarget.selectionStart;
+                            }}
+                            onClick={(e) => {
+                              activeTurnIdRef.current = turn.id;
+                              cursorRef.current = e.currentTarget.selectionStart;
+                            }}
+                            onKeyUp={(e) => {
+                              cursorRef.current = e.currentTarget.selectionStart;
+                            }}
+                            onChange={(e) => {
+                              activeTurnIdRef.current = turn.id;
+                              cursorRef.current = e.currentTarget.selectionStart;
+                              handleTurnTextChange(turn.id, e.target.value);
+                            }}
+                            placeholder="Write spoken dialogue line..."
+                            className="-mx-1 block w-full resize-none rounded-md border border-transparent bg-transparent px-1 py-1 text-[15px] leading-[1.65] text-[#111315] placeholder:text-[#9CA3AF] transition-colors hover:border-[#E2E6EB] focus:border-[#CFD5DC] focus:bg-white focus:outline-none"
+                          />
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* Add turn & vocal cue bar */}
+                  <div className="mt-5 flex flex-wrap items-center justify-between gap-4 border-t border-[#DFE3E8] pt-5">
+                    <button
+                      type="button"
+                      onClick={handleAddTurn}
+                      className="flex min-h-[40px] items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#CFD5DC] bg-white px-3.5 py-2 text-xs font-semibold text-[#111315] transition-colors hover:border-[#111315]"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      Add turn
+                    </button>
+
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="mr-1 text-xs text-[#68707A]">Insert cue:</span>
+                      {VOCAL_CUES.map((cue) => (
+                        <button
+                          key={cue.token}
+                          type="button"
+                          title={cue.note}
+                          onClick={() => handleInsertCue(cue.token)}
+                          className="font-mono min-h-[40px] whitespace-nowrap rounded-md border border-[#DFE3E8] bg-white px-3 py-1 text-xs text-[#4A515A] transition-colors hover:border-[#C43A28] hover:text-[#C43A28] sm:min-h-0 sm:px-2.5"
+                        >
+                          {cue.token}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {subTab === 'source' && (
+                <div
+                  id="podcast-panel-source"
+                  role="tabpanel"
+                  aria-labelledby="podcast-tab-source"
+                  className="mt-6 space-y-5"
+                >
+                  <div>
+                    <div className="mb-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+                      <label
+                        htmlFor="podcast-source-text"
+                        className="text-sm font-medium text-[#111315]"
+                      >
+                        Paste article, essay, or notes
+                      </label>
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                        <button
+                          type="button"
+                          onClick={() => setTranscribeOpen(true)}
+                          className="inline-flex min-h-[40px] items-center gap-1.5 whitespace-nowrap text-xs font-medium text-[#C43A28] underline-offset-4 hover:underline sm:min-h-0"
+                        >
+                          <Upload className="h-3.5 w-3.5" />
+                          Transcribe audio
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onSourceTextChange(cleanArticleText(sourceText))}
+                          className="inline-flex min-h-[40px] items-center whitespace-nowrap text-xs font-medium text-[#4A515A] underline-offset-4 hover:text-[#111315] hover:underline sm:min-h-0"
+                        >
+                          Clean spacing
+                        </button>
+                      </div>
+                    </div>
+                    <textarea
+                      id="podcast-source-text"
+                      rows={11}
+                      value={sourceText}
+                      onChange={(e) => onSourceTextChange(e.target.value)}
+                      placeholder="Paste any article, newsletter, or rough notes here to adapt into a two-host conversation..."
+                      className="w-full resize-y rounded-xl border border-[#D4D9DF] bg-white p-4 text-[15px] leading-[1.7] text-[#111315] placeholder:text-[#9CA3AF] focus:border-[#C43A28] focus:outline-none"
+                    />
+                  </div>
+
+                  <div className="grid gap-4 rounded-xl border border-[#DFE3E8] bg-white p-5 sm:grid-cols-2">
+                    <div>
+                      <label
+                        htmlFor="script-tone"
+                        className="mb-1.5 block text-xs font-medium text-[#4A515A]"
+                      >
+                        Conversation tone
+                      </label>
+                      <select
+                        id="script-tone"
+                        value={scriptTone}
+                        onChange={(e) => onScriptToneChange(e.target.value as ScriptTone)}
+                        className="w-full rounded-lg border border-[#D4D9DF] bg-white px-3 py-2 text-sm text-[#111315] focus:border-[#C43A28] focus:outline-none"
+                      >
+                        {SCRIPT_TONE_OPTIONS.map((t) => (
+                          <option key={t.id} value={t.id}>
+                            {t.label}
+                          </option>
+                        ))}
+                      </select>
+                      <p className="mt-1 text-xs text-[#68707A]">
+                        {SCRIPT_TONE_OPTIONS.find((t) => t.id === scriptTone)?.description}
+                      </p>
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="script-length"
+                        className="mb-1.5 block text-xs font-medium text-[#4A515A]"
+                      >
+                        Target episode length
+                      </label>
+                      <select
+                        id="script-length"
+                        value={scriptLength}
+                        onChange={(e) => onScriptLengthChange(e.target.value as ScriptLength)}
+                        className="w-full rounded-lg border border-[#D4D9DF] bg-white px-3 py-2 text-sm text-[#111315] focus:border-[#C43A28] focus:outline-none"
+                      >
+                        {SCRIPT_LENGTH_OPTIONS.map((l) => (
+                          <option key={l.id} value={l.id}>
+                            {l.label} ({l.turnsHint})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-4 sm:col-span-2">
+                      <label className="flex cursor-pointer items-center gap-2.5 text-sm text-[#4A515A]">
+                        <input
+                          type="checkbox"
+                          checked={includeCues}
+                          onChange={(e) => onIncludeCuesChange(e.target.checked)}
+                          className="h-4 w-4 rounded border-[#CFD5DC] accent-[#C43A28]"
+                        />
+                        <span>Include natural laughs, breaths, and backchannels</span>
+                      </label>
+
+                      <button
+                        type="button"
+                        disabled={isConverting}
+                        onClick={handleConvertClick}
+                        className="flex items-center gap-2 whitespace-nowrap rounded-lg bg-[#111315] px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#2A2F36] disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        {isConverting ? (
+                          <>
+                            <Loader2 className="h-4 w-4 animate-spin" />
+                            Adapting script...
+                          </>
+                        ) : (
+                          <>
+                            <Wand2 className="h-4 w-4" />
+                            Convert Article to Dialogue
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {subTab === 'raw' && (
+                <div
+                  id="podcast-panel-raw"
+                  role="tabpanel"
+                  aria-labelledby="podcast-tab-raw"
+                  className="mt-6 space-y-4"
+                >
+                  <p className="text-xs leading-relaxed text-[#68707A]">
+                    Format lines as <span className="font-mono text-[#111315]">{hostNameFor('A')}: ...</span> and{' '}
+                    <span className="font-mono text-[#111315]">{hostNameFor('B')}: ...</span> to paste or edit a full screenplay at once.
+                  </p>
+                  <label htmlFor="raw-script-editor" className="sr-only">
+                    Raw dialogue script
+                  </label>
+                  <textarea
+                    id="raw-script-editor"
+                    rows={12}
+                    value={rawDraft}
+                    onChange={(e) => setRawDraft(e.target.value)}
+                    className="font-mono w-full resize-y rounded-xl border border-[#D4D9DF] bg-white p-4 text-[13px] leading-[1.7] text-[#111315] focus:border-[#C43A28] focus:outline-none"
+                  />
+                  {rawNotice && (
+                    <p role="alert" className="text-xs font-medium text-[#8F2416]">
+                      {rawNotice}
+                    </p>
+                  )}
+                  <div className="flex items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={handleApplyRaw}
+                      className="rounded-lg bg-[#111315] px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#2A2F36]"
+                    >
+                      Apply to Dialogue
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setRawDraft(formatTurnsToRawScript(turns, hosts))}
+                      className="rounded-lg border border-[#D4D9DF] bg-white px-4 py-2.5 text-sm font-medium text-[#4A515A] transition-colors hover:border-[#111315] hover:text-[#111315]"
+                    >
+                      Reset from Script
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          ) : (
+            /* Text to Speech Editor */
+            <div
+              id="studio-mode-panel-narrator"
+              role="tabpanel"
+              aria-labelledby="studio-mode-tab-narrator"
+              className="mt-7 space-y-4"
+            >
+              <div className="flex flex-col gap-2 border-b border-[#DFE3E8] pb-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:pb-0">
+                <div
+                  role="tablist"
+                  aria-label="Speech editor view"
+                  onKeyDown={(e) =>
+                    handleTabListKeyDown(
+                      e,
+                      ['write', 'proof'] as const,
+                      showParagraphPreview ? 'proof' : 'write',
+                      (tab) => setShowParagraphPreview(tab === 'proof')
+                    )
+                  }
+                  className="flex items-center gap-5"
+                >
+                  <button
+                    id="narrator-tab-write"
+                    type="button"
+                    role="tab"
+                    aria-selected={!showParagraphPreview}
+                    aria-controls="narrator-panel-write"
+                    tabIndex={!showParagraphPreview ? 0 : -1}
+                    onClick={() => setShowParagraphPreview(false)}
+                    className={`relative inline-flex min-h-[44px] items-center whitespace-nowrap pb-2 text-sm font-medium transition-colors sm:min-h-0 sm:pb-3 ${
+                      !showParagraphPreview
+                        ? 'text-[#111315]'
+                        : 'text-[#68707A] hover:text-[#111315]'
+                    }`}
+                  >
+                    Write &amp; Paste
+                    {!showParagraphPreview && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute right-0 bottom-0 left-0 h-[2px] bg-[#111315]"
+                      />
+                    )}
+                  </button>
+                  <button
+                    id="narrator-tab-proof"
+                    type="button"
+                    role="tab"
+                    aria-selected={showParagraphPreview}
+                    aria-controls="narrator-panel-proof"
+                    tabIndex={showParagraphPreview ? 0 : -1}
+                    onClick={() => setShowParagraphPreview(true)}
+                    className={`relative inline-flex min-h-[44px] items-center whitespace-nowrap pb-2 text-sm font-medium transition-colors sm:min-h-0 sm:pb-3 ${
+                      showParagraphPreview
+                        ? 'text-[#111315]'
+                        : 'text-[#68707A] hover:text-[#111315]'
+                    }`}
+                  >
+                    Reading Proof ({paragraphs.length})
+                    {showParagraphPreview && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute right-0 bottom-0 left-0 h-[2px] bg-[#111315]"
+                      />
+                    )}
+                  </button>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-[#EAEDF0] pt-1.5 sm:border-t-0 sm:pt-0 sm:pb-3">
+                  <button
+                    type="button"
+                    onClick={() => setTranscribeOpen(true)}
+                    className="inline-flex min-h-[40px] items-center gap-1.5 whitespace-nowrap text-xs font-medium text-[#C43A28] underline-offset-4 hover:underline sm:min-h-0"
+                  >
+                    <Upload className="h-3.5 w-3.5" />
+                    Transcribe audio
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onSourceTextChange(cleanArticleText(sourceText))}
+                    className="inline-flex min-h-[40px] items-center whitespace-nowrap text-xs font-medium text-[#4A515A] underline-offset-4 hover:text-[#111315] hover:underline sm:min-h-0"
+                  >
+                    Clean spacing
+                  </button>
+                </div>
+              </div>
+
+              {!showParagraphPreview ? (
+                <div
+                  id="narrator-panel-write"
+                  role="tabpanel"
+                  aria-labelledby="narrator-tab-write"
+                  className="overflow-hidden rounded-xl border border-[#D4D9DF] bg-white transition-colors focus-within:border-[#C43A28]"
+                >
+                  <label htmlFor="narrator-article-text" className="sr-only">
+                    Text to convert to speech
+                  </label>
+                  <textarea
+                    ref={ttsTextareaRef}
+                    id="narrator-article-text"
+                    rows={12}
+                    value={sourceText}
+                    onFocus={(e) => {
+                      ttsCursorRef.current = e.currentTarget.selectionStart;
+                    }}
+                    onClick={(e) => {
+                      ttsCursorRef.current = e.currentTarget.selectionStart;
+                    }}
+                    onKeyUp={(e) => {
+                      ttsCursorRef.current = e.currentTarget.selectionStart;
+                    }}
+                    onChange={(e) => {
+                      ttsCursorRef.current = e.currentTarget.selectionStart;
+                      onSourceTextChange(e.target.value);
+                    }}
+                    placeholder="Type or paste any script, article, voiceover line, or essay here to generate natural speech..."
+                    className="block w-full resize-y border-0 bg-transparent p-5 text-[16px] leading-[1.75] text-[#111315] placeholder:text-[#9CA3AF] focus:outline-none"
+                  />
+
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#EAEDF0] bg-[#FAFBFD] px-4 py-2.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="mr-1 text-[11px] font-medium text-[#68707A]">
+                        Insert cue:
+                      </span>
+                      {ttsCues.map((cue) => (
+                        <button
+                          key={cue.token}
+                          type="button"
+                          title={`${cue.note} (switches to Expressive)`}
+                          onClick={() => handleInsertTtsCue(cue.token)}
+                          className="font-mono min-h-[36px] whitespace-nowrap rounded-md border border-[#DFE3E8] bg-white px-2.5 py-1 text-[11px] text-[#4A515A] transition-colors hover:border-[#C43A28] hover:text-[#C43A28] sm:min-h-0"
+                        >
+                          {cue.token}
+                        </button>
+                      ))}
+                    </div>
+
+                    <div className="flex items-center gap-2.5">
+                      <div
+                        aria-hidden="true"
+                        className="h-1.5 w-16 overflow-hidden rounded-full bg-[#E5E8EC]"
+                      >
+                        <div
+                          className={`h-full transition-all duration-150 ${
+                            ttsCharRatio > 0.9 ? 'bg-[#C43A28]' : 'bg-[#68707A]'
+                          }`}
+                          style={{ width: `${Math.round(ttsCharRatio * 100)}%` }}
+                        />
+                      </div>
+                      <span
+                        className={`font-mono tabular-nums text-[11px] ${
+                          ttsCharCount > TTS_MAX_CHARS
+                            ? 'font-semibold text-[#B91C1C]'
+                            : 'text-[#68707A]'
+                        }`}
+                      >
+                        {ttsCharCount.toLocaleString()} / {TTS_MAX_CHARS.toLocaleString()}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <article
+                  id="narrator-panel-proof"
+                  role="tabpanel"
+                  aria-labelledby="narrator-tab-proof"
+                  className="space-y-5 rounded-xl border border-[#DFE3E8] bg-white p-6 sm:p-8"
+                >
+                  {paragraphs.length === 0 ? (
+                    <p className="text-sm text-[#68707A]">
+                      Type or paste text in Write &amp; Paste to preview paragraph flow.
+                    </p>
+                  ) : (
+                    paragraphs.map((paragraph, idx) => (
+                      <p
+                        key={idx}
+                        className="font-display text-[19px] leading-[1.68] text-[#1C2025]"
+                      >
+                        {paragraph}
+                      </p>
+                    ))
+                  )}
+                </article>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Right Casting & Generation Rail */}
+        <aside className="space-y-4 lg:sticky lg:top-20">
+          <div className="overflow-hidden rounded-2xl border border-[#DFE3E8] bg-white">
+            {/* Editorial studio header photo */}
+            <div className="relative aspect-[21/6] w-full overflow-hidden bg-[#EAECEF]">
+              {!coverFailed ? (
+                <img
+                  src={STUDIO_COVER_URL}
+                  alt="Broadcast microphone beside printed articles on a studio desk"
+                  referrerPolicy="no-referrer"
+                  onError={() => setCoverFailed(true)}
+                  className="h-full w-full object-cover object-center"
+                />
+              ) : (
+                <div className="flex h-full w-full items-center justify-center bg-[#1F242A] text-white/70">
+                  <Mic className="h-8 w-8" />
+                </div>
+              )}
+            </div>
+
+            <div className="p-4">
+              {mode === 'podcast' ? (
+                <div className="divide-y divide-[#E6E9ED]">
+                  <HostCard
+                    host={hosts[0]}
+                    label="Host A"
+                    onChange={(updated) => onHostsChange([updated, hosts[1]])}
+                  />
+                  <HostCard
+                    host={hosts[1]}
+                    label="Host B"
+                    onChange={(updated) => onHostsChange([hosts[0], updated])}
+                  />
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  {/* Voice quick-picker + inline preview */}
+                  <div>
+                    <div className="mb-1.5 flex items-center justify-between gap-2">
+                      <span className="text-xs font-medium text-[#4A515A]">
+                        Voice
+                      </span>
+                      <button
+                        type="button"
+                        disabled={isGenerating}
+                        onClick={() =>
+                          onPreviewVoice(
+                            selectedVoiceProfile.id,
+                            selectedVoiceProfile.sampleLine,
+                            narrator.stylePrompt.trim() ||
+                              selectedVoiceProfile.recommendedStyle,
+                            narrator.language
+                          )
+                        }
+                        className="inline-flex min-h-[36px] items-center gap-1 whitespace-nowrap rounded-md px-2 text-xs font-medium text-[#C43A28] transition-colors hover:bg-[#FDF2F0] disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-0 sm:py-1"
+                      >
+                        {isPreviewingVoice ? (
+                          <>
+                            <Loader2 className="h-3 w-3 animate-spin" />
+                            Previewing...
+                          </>
+                        ) : (
+                          <>
+                            <Play className="h-3 w-3 fill-current" />
+                            Preview {selectedVoiceProfile.name}
+                          </>
+                        )}
+                      </button>
+                    </div>
+
+                    <div
+                      role="group"
+                      aria-label="Select voice"
+                      className="grid grid-cols-5 gap-1 rounded-lg bg-[#EAECEF] p-1"
+                    >
+                      {VOICE_PROFILES.map((voice) => {
+                        const active = narrator.voice === voice.id;
+                        return (
+                          <button
+                            key={voice.id}
+                            type="button"
+                            aria-pressed={active}
+                            onClick={() =>
+                              onNarratorChange({ ...narrator, voice: voice.id })
+                            }
+                            className={`min-h-[38px] whitespace-nowrap rounded-md px-1 py-1.5 text-[11px] font-semibold transition-colors sm:text-xs ${
+                              active
+                                ? 'bg-white text-[#111315] shadow-xs'
+                                : 'text-[#4A515A] hover:text-[#111315]'
+                            }`}
+                          >
+                            {voice.name}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <p className="mt-1.5 text-[11px] leading-snug text-[#68707A]">
+                      {selectedVoiceProfile.temperament} · {selectedVoiceProfile.register}
+                    </p>
+                  </div>
+
+                  {/* Speech engine */}
+                  <div>
+                    <span className="mb-1.5 block text-xs font-medium text-[#4A515A]">
+                      Model
+                    </span>
+                    <div
+                      role="group"
+                      aria-label="Speech model"
+                      className="grid grid-cols-2 gap-1 rounded-lg bg-[#EAECEF] p-1"
+                    >
+                      {(
+                        [
+                          { id: 'lite', label: 'Standard Fast' },
+                          { id: 'expressive', label: 'Expressive' },
+                        ] as Array<{ id: NarratorEngine; label: string }>
+                      ).map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          aria-pressed={narrator.engine === opt.id}
+                          onClick={() =>
+                            onNarratorChange({ ...narrator, engine: opt.id })
+                          }
+                          className={`min-h-[38px] whitespace-nowrap rounded-md px-2.5 py-2 text-xs font-semibold transition-colors ${
+                            narrator.engine === opt.id
+                              ? 'bg-white text-[#111315] shadow-xs'
+                              : 'text-[#4A515A] hover:text-[#111315]'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div>
+                      <label
+                        htmlFor="narrator-language"
+                        className="mb-1.5 block text-xs font-medium text-[#4A515A]"
+                      >
+                        Language
+                      </label>
+                      <select
+                        id="narrator-language"
+                        value={narrator.language}
+                        onChange={(e) =>
+                          onNarratorChange({
+                            ...narrator,
+                            language: e.target.value,
+                          })
+                        }
+                        className="w-full rounded-lg border border-[#D4D9DF] bg-white px-2.5 py-2 text-[13px] text-[#111315] focus:border-[#C43A28] focus:outline-none"
+                      >
+                        {LANGUAGE_OPTIONS.map((lang) => (
+                          <option key={lang.code} value={lang.code}>
+                            {lang.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="narrator-style-preset"
+                        className="mb-1.5 block text-xs font-medium text-[#4A515A]"
+                      >
+                        Style preset
+                      </label>
+                      <select
+                        id="narrator-style-preset"
+                        value={narrator.stylePresetId}
+                        onChange={(e) => handleNarratorPresetChange(e.target.value)}
+                        className="w-full rounded-lg border border-[#D4D9DF] bg-white px-2.5 py-2 text-[13px] text-[#111315] focus:border-[#C43A28] focus:outline-none"
+                      >
+                        {VOICE_STYLE_PRESETS.filter(
+                          (p) => p.bestFor !== 'podcast'
+                        ).map((preset) => (
+                          <option key={preset.id} value={preset.id}>
+                            {preset.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="narrator-style-prompt"
+                      className="mb-1.5 block text-xs font-medium text-[#4A515A]"
+                    >
+                      Delivery direction
+                    </label>
+                    <textarea
+                      id="narrator-style-prompt"
+                      rows={2}
+                      maxLength={260}
+                      value={narrator.stylePrompt}
+                      onChange={(e) =>
+                        onNarratorChange({
+                          ...narrator,
+                          stylePresetId: 'custom',
+                          stylePrompt: e.target.value,
+                        })
+                      }
+                      placeholder="Describe tone, pacing, warmth, and emphasis..."
+                      className="w-full resize-none rounded-lg border border-[#D4D9DF] bg-white px-3 py-2 text-[13px] leading-relaxed text-[#111315] placeholder:text-[#8A929B] focus:border-[#C43A28] focus:outline-none"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {errorMessage && (
+                <div
+                  role="alert"
+                  className="mt-4 rounded-lg border border-[#F2C6C0] bg-[#FDF2F0] px-3.5 py-2.5 text-xs leading-relaxed text-[#8F2416]"
+                >
+                  {errorMessage}
+                </div>
+              )}
+
+              <div className="mt-5 space-y-2.5 border-t border-[#E6E9ED] pt-5">
+                <button
+                  type="button"
+                  disabled={isGenerating}
+                  onClick={onGenerateAudio}
+                  className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#C43A28] px-4 py-3 text-sm font-semibold text-white transition-colors duration-150 hover:bg-[#A82E1E] disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {isGenerating && !isPreviewingVoice ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      {mode === 'podcast'
+                        ? 'Generating dialogue...'
+                        : 'Generating speech...'}
+                    </>
+                  ) : mode === 'podcast' ? (
+                    'Generate Dialogue Audio'
+                  ) : (
+                    'Generate Speech'
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={onSaveDraft}
+                  className="flex w-full items-center justify-center gap-2 rounded-lg border border-[#D4D9DF] bg-white px-4 py-2.5 text-sm font-medium text-[#111315] transition-colors hover:border-[#111315] hover:bg-[#F6F7F8]"
+                >
+                  {savedFlash ? (
+                    <>
+                      <Check className="h-4 w-4 text-[#16794B]" />
+                      Saved to Library
+                    </>
+                  ) : (
+                    <>
+                      <Bookmark className="h-4 w-4" />
+                      Save Draft
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
+          </div>
+        </aside>
+      </div>
+
+      <TranscribeModal
+        isOpen={transcribeOpen}
+        onClose={() => setTranscribeOpen(false)}
+        targetLabel={mode === 'podcast' ? 'Article Source' : 'Text to Speech'}
+        onApplyTranscript={(text, action) => {
+          if (action === 'replace') {
+            onSourceTextChange(text);
+          } else {
+            const existing = sourceText.trim();
+            onSourceTextChange(existing ? `${existing}\n\n${text}` : text);
+          }
+          if (mode === 'podcast') {
+            setSubTab('source');
+          } else {
+            setShowParagraphPreview(false);
+          }
+        }}
+      />
+    </main>
+  );
+}
