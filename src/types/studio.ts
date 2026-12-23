@@ -87,6 +87,7 @@ export interface EpisodeRecord {
 
 export interface ActiveAudioState {
   episodeId: string | null;
+  takeId?: string | null;
   title: string;
   mode: StudioMode;
   subtitle: string;
@@ -103,4 +104,83 @@ export interface TurnTiming {
   speaker: SpeakerRole;
   startSec: number;
   endSec: number;
+}
+
+export interface PronunciationRule {
+  id: string;
+  term: string;
+  pronunciation: string;
+  matchCase: boolean;
+  wholeWord: boolean;
+  enabled: boolean;
+}
+
+export interface AudioTakeRecord {
+  id: string;
+  episodeId: string;
+  takeNumber: number;
+  createdAt: string;
+  mode: StudioMode;
+  voiceSummary: string;
+  styleSummary: string;
+  language: string;
+  engineUsed: string;
+  durationSeconds: number;
+  isMaster: boolean;
+  sourceSnapshot?: string;
+  turnsSnapshot?: DialogueTurn[];
+  hostsSnapshot?: [HostConfig, HostConfig];
+}
+
+export type AudioBedId = 'none' | 'warm-pad' | 'soft-pulse' | 'quiet-drone';
+
+export interface AudioPolishSettings {
+  bedId: AudioBedId;
+  bedVolume: number; // 0.04 .. 0.30
+  autoDuck: boolean;
+  fadeInSec: number; // 0 .. 4
+  fadeOutSec: number; // 0 .. 5
+  normalizeLoudness: boolean;
+}
+
+export interface NarratorPreset {
+  id: string;
+  name: string;
+  voice: GeminiVoice;
+  engine: NarratorEngine;
+  language: string;
+  stylePresetId: string;
+  stylePrompt: string;
+  createdAt: string;
+}
+
+export interface CastProfile {
+  id: string;
+  name: string;
+  hosts: [HostConfig, HostConfig];
+  scriptTone: ScriptTone;
+  scriptLength: ScriptLength;
+  includeCues: boolean;
+  createdAt: string;
+}
+
+export type ChapterStatus = 'idle' | 'queued' | 'generating' | 'done' | 'error';
+
+export interface ChapterItem {
+  id: string;
+  title: string;
+  text: string;
+  status: ChapterStatus;
+  error?: string;
+  durationSeconds?: number;
+}
+
+export interface AutosaveDraft {
+  mode: StudioMode;
+  title: string;
+  sourceText: string;
+  turns: DialogueTurn[];
+  hosts: [HostConfig, HostConfig];
+  narrator: NarratorConfig;
+  updatedAt: string;
 }

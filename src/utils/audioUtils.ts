@@ -1,3 +1,5 @@
+import { parsePcmWav } from './wavSplice';
+
 /**
  * Converts a base64-encoded unary WAV payload returned by Gemini TTS
  * directly into a Blob without adding or modifying any WAV header.
@@ -57,7 +59,7 @@ export async function extractWaveformPeaks(
   }
 }
 
-export function triggerWavDownload(blob: Blob, filename: string): void {
+export function triggerFileDownload(blob: Blob, filename: string): void {
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
@@ -67,3 +69,19 @@ export function triggerWavDownload(blob: Blob, filename: string): void {
   document.body.removeChild(link);
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+
+export function triggerWavDownload(blob: Blob, filename: string): void {
+  triggerFileDownload(blob, filename);
+}
+
+/**
+ * Computes exact duration in seconds directly from a PCM WAV Blob header
+ * without creating an AudioContext. Returns 0 if format is non-PCM.
+ */
+export async function getWavDurationSeconds(blob: Blob): Promise<number> {
+  const buffer = await blob.arrayBuffer();
+  const parsed = parsePcmWav(new Uint8Array(buffer));
+  if (!parsed || parsed.byteRate <= 0) return 0;
+  return parsed.pcmData.byteLength / parsed.byteRate;
+}
+

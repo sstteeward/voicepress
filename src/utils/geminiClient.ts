@@ -122,3 +122,23 @@ export async function transcribeAudioFile(params: {
   }
   return response.json();
 }
+
+export interface ImportUrlResponse {
+  title: string;
+  text: string;
+  sourceUrl: string;
+}
+
+export async function importArticleFromUrl(url: string): Promise<ImportUrlResponse> {
+  const response = await fetch('/api/import/url', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ url }),
+  });
+
+  if (!response.ok) {
+    throw new Error(await parseApiError(response));
+  }
+  return response.json();
+}
+

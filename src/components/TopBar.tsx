@@ -1,4 +1,5 @@
 import type { AppView } from '../types/studio';
+import { PWAInstallButton } from './PWAInstallButton';
 
 interface TopBarProps {
   activeView: AppView;
@@ -19,19 +20,20 @@ export function TopBar({
 
   return (
     <header className="sticky top-0 z-30 border-b border-[#DFE3E8] bg-[#FFFFFF]/95 backdrop-blur-sm">
-      <div className="mx-auto flex h-14 max-w-[1280px] items-center justify-between gap-2 px-4 sm:h-16 sm:gap-8 sm:px-6 lg:px-8 2xl:max-w-[1440px]">
+      <div className="mx-auto flex h-14 max-w-[1280px] items-center justify-between gap-2 px-3 sm:h-16 sm:gap-8 sm:px-6 lg:px-8 2xl:max-w-[1440px]">
         <button
           type="button"
           onClick={() => onSelectView('studio')}
-          className="font-display shrink-0 whitespace-nowrap text-[19px] font-semibold tracking-tight text-[#111315] transition-opacity hover:opacity-80 sm:text-[22px]"
+          className="font-display shrink-0 whitespace-nowrap text-[18px] font-semibold tracking-tight text-[#111315] transition-opacity hover:opacity-80 sm:text-[22px]"
         >
           Voicepress
         </button>
 
-        <nav
-          aria-label="Primary navigation"
-          className="flex items-center gap-3.5 sm:gap-7"
-        >
+        <div className="flex items-center gap-2 sm:gap-6">
+          <nav
+            aria-label="Primary navigation"
+            className="flex items-center gap-2.5 sm:gap-7"
+          >
           {navItems.map((item) => {
             const isActive = activeView === item.id;
             return (
@@ -63,7 +65,9 @@ export function TopBar({
               </button>
             );
           })}
-        </nav>
+          </nav>
+          <PWAInstallButton variant="header" />
+        </div>
       </div>
     </header>
   );

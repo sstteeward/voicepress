@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  Download,
   Loader2,
   Pause,
   Play,
@@ -9,9 +8,28 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import type { ActiveAudioState } from '../types/studio';
-import { extractWaveformPeaks, triggerWavDownload } from '../utils/audioUtils';
-import { formatTimecode, sanitizeFilename } from '../utils/scriptUtils';
+import type { ActiveAudioState, AudioPolishSettings } from '../types/studio';
+import {
+  extractWaveformPeaks,
+  getWavDurationSeconds,
+  triggerFileDownload,
+  triggerWavDownload,
+} from '../utils/audioUtils';
+import {
+  DEFAULT_POLISH_SETTINGS,
+  applyAudioPolishToWavBlob,
+  isPolishActive,
+} from '../utils/audioPolish';
+import {
+  buildDialogueCaptions,
+  buildNarrationCaptions,
+  formatCaptionsAsSrt,
+  formatCaptionsAsVtt,
+} from '../utils/captionUtils';
+import { encodeWavBlobToMp3 } from '../utils/mp3Encoder';
+import { formatTimecode, sanitizeExportFilename } from '../utils/scriptUtils';
+import { ExportMenu, type ExportFormat } from './ExportMenu';
+import { PolishPopover } from './PolishPopover';
 
 interface AudioDockProps {
   activeAudio: ActiveAudioState | null;
@@ -36,6 +54,7 @@ export function AudioDock({
 }: AudioDockProps) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const pendingSeekRef = useRef<number | null>(null);
 
   const [isPlaying, setIsPlaying] = useState(false);
   const [duration, setDuration] = useState(0);
@@ -43,6 +62,71 @@ export function AudioDock({
   const [isMuted, setIsMuted] = useState(false);
   const [peaks, setPeaks] = useState<number[]>([]);
   const [canvasResizeKey, setCanvasResizeKey] = useState(0);
+  const [polishSettings, setPolishSettings] = useState<AudioPolishSettings>(
+    DEFAULT_POLISH_SETTINGS
+  );
+  const [previewPolished, setPreviewPolished] = useState(false);
+  const [isApplyingPolish, setIsApplyingPolish] = useState(false);
+  const [polishedAudio, setPolishedAudio] = useState<{
+    url: string;
+    blob: Blob;
+  } | null>(null);
+  const polishedUrlRef = useRef<string | null>(null);
+
+  const revokePolishedUrl = () => {
+    if (polishedUrlRef.current) {
+      URL.revokeObjectURL(polishedUrlRef.current);
+      polishedUrlRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    return () => revokePolishedUrl();
+  }, []);
+
+  // Re-render polished preview whenever activeAudio or settings change while preview is enabled
+  useEffect(() => {
+    if (!activeAudio || !isPolishActive(polishSettings)) {
+      revokePolishedUrl();
+      setPolishedAudio(null);
+      setPreviewPolished(false);
+      return;
+    }
+    if (!previewPolished) {
+      revokePolishedUrl();
+      setPolishedAudio(null);
+      return;
+    }
+
+    let cancelled = false;
+    setIsApplyingPolish(true);
+    applyAudioPolishToWavBlob(activeAudio.wavBlob, polishSettings)
+      .then((blob) => {
+        if (cancelled) return;
+        const url = URL.createObjectURL(blob);
+        revokePolishedUrl();
+        polishedUrlRef.current = url;
+        setPolishedAudio({ url, blob });
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setPreviewPolished(false);
+          setPolishedAudio(null);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setIsApplyingPolish(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeAudio, polishSettings, previewPolished]);
+
+  const effectiveAudioUrl =
+    previewPolished && polishedAudio ? polishedAudio.url : activeAudio?.audioUrl;
+  const effectiveWavBlob =
+    previewPolished && polishedAudio ? polishedAudio.blob : activeAudio?.wavBlob;
 
   useEffect(() => {
     setIsPlaying(false);
@@ -55,7 +139,9 @@ export function AudioDock({
     }
 
     let cancelled = false;
-    extractWaveformPeaks(activeAudio.wavBlob, 92)
+    const blobForPeaks =
+      previewPolished && polishedAudio ? polishedAudio.blob : activeAudio.wavBlob;
+    extractWaveformPeaks(blobForPeaks, 92)
       .then((res) => {
         if (cancelled) return;
         setPeaks(res.peaks);
@@ -71,7 +157,7 @@ export function AudioDock({
     return () => {
       cancelled = true;
     };
-  }, [activeAudio]);
+  }, [activeAudio, previewPolished, polishedAudio]);
 
   useEffect(() => {
     const audio = audioRef.current;
@@ -82,11 +168,17 @@ export function AudioDock({
   useEffect(() => {
     const audio = audioRef.current;
     if (!audio || !seekRequest || !activeAudio) return;
-    const clamped = Math.max(0, Math.min(duration || 9999, seekRequest.time));
-    audio.currentTime = clamped;
-    onTimeUpdate(clamped);
-    if (audio.paused) {
-      audio.play().catch(() => {});
+    if (audio.readyState >= 1) {
+      const targetDur = duration > 0 ? duration : audio.duration || 9999;
+      const clamped = Math.max(0, Math.min(targetDur, seekRequest.time));
+      audio.currentTime = clamped;
+      onTimeUpdate(clamped);
+      pendingSeekRef.current = null;
+      if (audio.paused) {
+        audio.play().catch(() => {});
+      }
+    } else {
+      pendingSeekRef.current = Math.max(0, seekRequest.time);
     }
   }, [seekRequest]);
 
@@ -197,9 +289,69 @@ export function AudioDock({
     onTimeUpdate(target);
   };
 
-  const handleDownload = () => {
+  const canExportCaptions = Boolean(
+    activeAudio &&
+      ((activeAudio.mode === 'podcast' &&
+        activeAudio.turnsSnapshot &&
+        activeAudio.turnsSnapshot.some((t) => t.text.trim().length > 0)) ||
+        (activeAudio.mode === 'narrator' &&
+          activeAudio.sourceSnapshot &&
+          activeAudio.sourceSnapshot.trim().length > 0))
+  );
+
+  const handleExport = async (format: ExportFormat) => {
     if (!activeAudio) return;
-    triggerWavDownload(activeAudio.wavBlob, sanitizeFilename(activeAudio.title));
+
+    if (format === 'wav' || format === 'mp3') {
+      const baseBlob =
+        isPolishActive(polishSettings)
+          ? previewPolished && polishedAudio
+            ? polishedAudio.blob
+            : await applyAudioPolishToWavBlob(activeAudio.wavBlob, polishSettings)
+          : activeAudio.wavBlob;
+      if (format === 'wav') {
+        triggerWavDownload(baseBlob, sanitizeExportFilename(activeAudio.title, 'wav'));
+        return;
+      }
+      const mp3Blob = await encodeWavBlobToMp3(baseBlob, 128);
+      triggerFileDownload(mp3Blob, sanitizeExportFilename(activeAudio.title, 'mp3'));
+      return;
+    }
+
+    const resolvedDuration =
+      duration > 0
+        ? duration
+        : activeAudio.durationSeconds > 0
+        ? activeAudio.durationSeconds
+        : await getWavDurationSeconds(activeAudio.wavBlob);
+
+    if (resolvedDuration <= 0) {
+      throw new Error('Audio duration is not ready yet. Press play once or try again.');
+    }
+
+    const cues =
+      activeAudio.mode === 'podcast' &&
+      activeAudio.turnsSnapshot &&
+      activeAudio.hostsSnapshot
+        ? buildDialogueCaptions(
+            activeAudio.turnsSnapshot,
+            activeAudio.hostsSnapshot,
+            resolvedDuration
+          )
+        : buildNarrationCaptions(activeAudio.sourceSnapshot ?? '', resolvedDuration);
+
+    if (cues.length === 0) {
+      throw new Error('No spoken script is attached to this audio clip.');
+    }
+
+    const content =
+      format === 'srt' ? formatCaptionsAsSrt(cues) : formatCaptionsAsVtt(cues);
+    const mime =
+      format === 'srt' ? 'application/x-subrip;charset=utf-8' : 'text/vtt;charset=utf-8';
+    triggerFileDownload(
+      new Blob([content], { type: mime }),
+      sanitizeExportFilename(activeAudio.title, format)
+    );
   };
 
   return (
@@ -210,7 +362,7 @@ export function AudioDock({
       {activeAudio && (
         <audio
           ref={audioRef}
-          src={activeAudio.audioUrl}
+          src={effectiveAudioUrl}
           muted={isMuted}
           onPlay={() => setIsPlaying(true)}
           onPause={() => setIsPlaying(false)}
@@ -220,6 +372,13 @@ export function AudioDock({
             if (Number.isFinite(d) && d > 0) {
               setDuration(d);
               onDurationResolved(d);
+              if (pendingSeekRef.current !== null) {
+                const clamped = Math.max(0, Math.min(d, pendingSeekRef.current));
+                e.currentTarget.currentTime = clamped;
+                onTimeUpdate(clamped);
+                pendingSeekRef.current = null;
+                e.currentTarget.play().catch(() => {});
+              }
             }
           }}
           onTimeUpdate={(e) => onTimeUpdate(e.currentTarget.currentTime)}
@@ -357,16 +516,30 @@ export function AudioDock({
             )}
           </button>
 
-          <button
-            type="button"
-            onClick={handleDownload}
+          <PolishPopover
+            disabled={!activeAudio || isGenerating}
+            settings={polishSettings}
+            isApplying={isApplyingPolish}
+            previewActive={previewPolished && Boolean(polishedAudio)}
+            onChange={(next) => {
+              setPolishSettings(next);
+              if (!isPolishActive(next)) setPreviewPolished(false);
+            }}
+            onTogglePreview={() => {
+              if (!isPolishActive(polishSettings)) return;
+              setPreviewPolished((prev) => !prev);
+            }}
+          />
+
+          <ExportMenu
             disabled={!activeAudio}
-            aria-label="Download WAV audio"
-            className="flex min-h-[40px] min-w-[40px] items-center justify-center gap-1.5 rounded-lg border border-[#D4D9DF] bg-white px-2.5 py-2 text-xs font-semibold text-[#111315] transition-colors hover:border-[#111315] disabled:cursor-not-allowed disabled:opacity-40 sm:min-h-0 sm:min-w-0 sm:px-3"
-          >
-            <Download className="h-3.5 w-3.5" />
-            <span className="hidden whitespace-nowrap sm:inline">WAV</span>
-          </button>
+            wavSizeBytes={effectiveWavBlob?.size ?? null}
+            canExportCaptions={canExportCaptions}
+            placement="top"
+            buttonLabel="Export"
+            ariaLabel="Export audio and captions"
+            onExport={handleExport}
+          />
         </div>
       </div>
     </footer>

@@ -1,13 +1,14 @@
 import { useMemo, useState } from 'react';
-import { Download, Play, Search, Trash2 } from 'lucide-react';
+import { Play, Search, Trash2 } from 'lucide-react';
 import type { EpisodeRecord, StudioMode } from '../types/studio';
 import { formatTimecode } from '../utils/scriptUtils';
+import { ExportMenu, type ExportFormat } from './ExportMenu';
 
 interface SavedLibraryProps {
   episodes: EpisodeRecord[];
   onOpenEpisode: (episode: EpisodeRecord) => void;
   onPlayEpisode: (episode: EpisodeRecord) => void;
-  onDownloadEpisode: (episode: EpisodeRecord) => void;
+  onExportEpisode: (episode: EpisodeRecord, format: ExportFormat) => Promise<void>;
   onDeleteEpisode: (id: string) => void;
   onGoToStudio: () => void;
 }
@@ -16,7 +17,7 @@ export function SavedLibrary({
   episodes,
   onOpenEpisode,
   onPlayEpisode,
-  onDownloadEpisode,
+  onExportEpisode,
   onDeleteEpisode,
   onGoToStudio,
 }: SavedLibraryProps) {
@@ -44,7 +45,7 @@ export function SavedLibrary({
             Saved Audio
           </h1>
           <p className="mt-2 max-w-xl text-sm leading-relaxed text-[#4A515A]">
-            Text-to-speech scripts, voice settings, dialogue drafts, and WAV recordings saved directly in your browser.
+            Text-to-speech scripts, voice settings, dialogue drafts, and WAV/MP3 recordings with timed SRT and WebVTT captions saved directly in your browser.
           </p>
         </div>
 
@@ -196,14 +197,18 @@ export function SavedLibrary({
                         <Play className="h-3.5 w-3.5 fill-current" />
                         Play
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => onDownloadEpisode(episode)}
-                        aria-label={`Download WAV for '${episode.title}'`}
-                        className="flex h-10 w-10 items-center justify-center rounded-lg border border-[#D4D9DF] bg-white text-[#4A515A] transition-colors hover:border-[#111315] hover:text-[#111315] sm:h-9 sm:w-9"
-                      >
-                        <Download className="h-4 w-4" />
-                      </button>
+                      <ExportMenu
+                        canExportCaptions={
+                          episode.mode === 'podcast'
+                            ? episode.turns.some((t) => t.text.trim().length > 0)
+                            : episode.sourceText.trim().length > 0
+                        }
+                        placement="bottom"
+                        compactIconOnly
+                        buttonLabel="Export"
+                        ariaLabel={`Export '${episode.title}'`}
+                        onExport={(format) => onExportEpisode(episode, format)}
+                      />
                     </>
                   )}
                   <button

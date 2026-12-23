@@ -10,6 +10,18 @@ import {
   buildSitemapXml,
   normalizeBaseUrl,
 } from './src/utils/sitemapUtils.ts';
+import {
+  MAX_PAUSE_SEGMENTS,
+  convertPausesForDialogue,
+  splitTextByPauses,
+} from './src/utils/pronunciationUtils.ts';
+import { spliceWavTimeline } from './src/utils/wavSplice.ts';
+import {
+  extractArticleFromHtml,
+  extractFromMarkdown,
+  normalizeImportedText,
+  validatePublicImportUrl,
+} from './src/utils/importUtils.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -262,13 +274,30 @@ async function startServer() {
         return;
       }
 
+      let dialoguePauseTotal = 0;
+      const preparedTurns = validTurns.map((turn: { speaker: 'A' | 'B'; text: string }) => {
+        const converted = convertPausesForDialogue(turn.text);
+        dialoguePauseTotal += converted.totalPauseSeconds;
+        return {
+          speaker: turn.speaker,
+          text: converted.text,
+        };
+      }).filter((t: { text: string }) => t.text.length > 0);
+
+      if (preparedTurns.length === 0) {
+        res.status(400).json({ error: 'All dialogue turns contain only pauses. Add spoken text to generate audio.' });
+        return;
+      }
+
+      const pauseStyleHint = dialoguePauseTotal > 0 ? ' Honor ellipses as deliberate spoken pauses.' : '';
+
       const interaction = await withRetry(
         () =>
           audioAi.interactions.create({
             model: 'gemini-3.8-flash-tts',
-            input: validTurns.map((turn: { speaker: 'A' | 'B'; text: string }) => {
+            input: preparedTurns.map((turn: { speaker: 'A' | 'B'; text: string }) => {
               const speakerName = turn.speaker === 'A' ? hostAName : hostBName;
-              const style = turn.speaker === 'A' ? hostAStyle : hostBStyle;
+              const style = `${turn.speaker === 'A' ? hostAStyle : hostBStyle}${pauseStyleHint}`.trim();
               return {
                 type: 'text',
                 text: `${speakerName}: ${turn.text}`,
@@ -334,49 +363,124 @@ async function startServer() {
           ? 'gemini-3.8-flash-tts'
           : 'gemini-3.8-flash-lite-tts';
 
-      const interaction = await withRetry(
-        () =>
-          audioAi.interactions.create({
-            model,
-            input: [
-              {
-                type: 'text',
-                text,
-                ...(stylePrompt
-                  ? {
-                      annotations: [
-                        {
-                          type: 'speech_metadata',
-                          style: stylePrompt,
-                        },
-                      ],
-                    }
-                  : {}),
-              },
-            ],
-            response_format: { type: 'audio' },
-            generation_config: {
-              speech_config: [
-                {
-                  language,
-                  voice,
-                },
-              ],
-            },
-            store: false,
-          }),
-        { maxRetries: 1, baseDelayMs: 650 }
-      );
+      const segments = splitTextByPauses(text);
+      const textSegments = segments.filter((s) => s.type === 'text');
+      const hasPauses = segments.some((s) => s.type === 'pause');
 
-      const audio = interaction.output_audio;
-      if (!audio?.data) {
-        res.status(502).json({ error: 'Gemini TTS did not return audio data. Please try again.' });
+      if (textSegments.length === 0) {
+        res.status(400).json({ error: 'Add spoken text alongside your pause markers before generating speech.' });
         return;
       }
 
+      if (textSegments.length > MAX_PAUSE_SEGMENTS) {
+        res.status(400).json({
+          error: `Please keep scripts to ${MAX_PAUSE_SEGMENTS} spoken segments (${MAX_PAUSE_SEGMENTS - 1} pause breaks) per render.`,
+        });
+        return;
+      }
+
+      const synthesizeSegment = async (segmentText: string) =>
+        withRetry(
+          () =>
+            audioAi.interactions.create({
+              model,
+              input: [
+                {
+                  type: 'text',
+                  text: segmentText,
+                  ...(stylePrompt
+                    ? {
+                        annotations: [
+                          {
+                            type: 'speech_metadata',
+                            style: stylePrompt,
+                          },
+                        ],
+                      }
+                    : {}),
+                },
+              ],
+              response_format: { type: 'audio' },
+              generation_config: {
+                speech_config: [
+                  {
+                    language,
+                    voice,
+                  },
+                ],
+              },
+              store: false,
+            }),
+          { maxRetries: 1, baseDelayMs: 650 }
+        );
+
+      // Fast single-pass path when no custom pauses exist
+      if (!hasPauses && textSegments.length === 1) {
+        const interaction = await synthesizeSegment(textSegments[0].text);
+        const audio = interaction.output_audio;
+        if (!audio?.data) {
+          res.status(502).json({ error: 'Gemini TTS did not return audio data. Please try again.' });
+          return;
+        }
+        res.json({
+          audioBase64: audio.data,
+          mimeType: audio.mime_type || 'audio/wav',
+          model,
+        });
+        return;
+      }
+
+      // Multi-segment path: synthesize each spoken span and splice exact PCM silence
+      const timeline: Array<
+        { type: 'wav'; bytes: Uint8Array } | { type: 'silence'; seconds: number }
+      > = [];
+      let firstAudioBase64 = '';
+      let firstMimeType = 'audio/wav';
+
+      for (const seg of segments) {
+        if (seg.type === 'pause') {
+          timeline.push({ type: 'silence', seconds: seg.seconds });
+        } else {
+          const interaction = await synthesizeSegment(seg.text);
+          const audio = interaction.output_audio;
+          if (!audio?.data) {
+            res.status(502).json({ error: 'Gemini TTS did not return audio data for a segment. Please try again.' });
+            return;
+          }
+          if (!firstAudioBase64) {
+            firstAudioBase64 = audio.data;
+            firstMimeType = audio.mime_type || 'audio/wav';
+          }
+          const rawBuf = Buffer.from(audio.data, 'base64');
+          timeline.push({ type: 'wav', bytes: new Uint8Array(rawBuf.buffer, rawBuf.byteOffset, rawBuf.byteLength) });
+        }
+      }
+
+      const spliced = spliceWavTimeline(timeline);
+      if (spliced) {
+        res.json({
+          audioBase64: Buffer.from(spliced).toString('base64'),
+          mimeType: 'audio/wav',
+          model,
+        });
+        return;
+      }
+
+      // Graceful fallback if returned audio is non-PCM: synthesize single-pass with ellipses
+      const fallback = convertPausesForDialogue(text);
+      const fallbackInteraction = await synthesizeSegment(fallback.text || text);
+      const fallbackAudio = fallbackInteraction.output_audio;
+      if (!fallbackAudio?.data) {
+        res.json({
+          audioBase64: firstAudioBase64,
+          mimeType: firstMimeType,
+          model,
+        });
+        return;
+      }
       res.json({
-        audioBase64: audio.data,
-        mimeType: audio.mime_type || 'audio/wav',
+        audioBase64: fallbackAudio.data,
+        mimeType: fallbackAudio.mime_type || 'audio/wav',
         model,
       });
     } catch (err) {
@@ -462,15 +566,146 @@ async function startServer() {
     }
   });
 
+  app.post('/api/import/url', async (req, res) => {
+    try {
+      const rawUrl = typeof req.body?.url === 'string' ? req.body.url.trim() : '';
+      if (!rawUrl) {
+        res.status(400).json({ error: 'Paste a web article URL to import.' });
+        return;
+      }
+
+      let currentUrl = validatePublicImportUrl(rawUrl);
+      let response: Response | null = null;
+
+      for (let hop = 0; hop < 4; hop += 1) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 8000);
+        try {
+          const nextRes = await fetch(currentUrl.toString(), {
+            method: 'GET',
+            redirect: 'manual',
+            signal: controller.signal,
+            headers: {
+              'User-Agent': 'VoicepressBot/1.0 (+article-reader)',
+              Accept: 'text/html,text/plain,text/markdown;q=0.9,*/*;q=0.1',
+            },
+          });
+          clearTimeout(timer);
+
+          if (nextRes.status >= 300 && nextRes.status < 400) {
+            const loc = nextRes.headers.get('location');
+            if (!loc) {
+              res.status(502).json({ error: 'The URL redirected without a destination.' });
+              return;
+            }
+            currentUrl = validatePublicImportUrl(new URL(loc, currentUrl).toString());
+            continue;
+          }
+          response = nextRes;
+          break;
+        } catch (fetchErr) {
+          clearTimeout(timer);
+          throw fetchErr;
+        }
+      }
+
+      if (!response) {
+        res.status(502).json({ error: 'Too many redirects while loading that URL.' });
+        return;
+      }
+      if (!response.ok) {
+        res.status(400).json({ error: `Could not fetch that page (HTTP ${response.status}).` });
+        return;
+      }
+
+      const contentType = (response.headers.get('content-type') || '').toLowerCase();
+      if (
+        contentType &&
+        !contentType.includes('text/') &&
+        !contentType.includes('application/xhtml')
+      ) {
+        res.status(400).json({ error: 'Only web pages and plain text URLs can be imported.' });
+        return;
+      }
+
+      const arrayBuf = await response.arrayBuffer();
+      if (arrayBuf.byteLength > 1_500_000) {
+        res.status(400).json({ error: 'That page is too large to import (limit 1.5 MB).' });
+        return;
+      }
+
+      const rawText = new TextDecoder('utf-8').decode(arrayBuf);
+      const fallbackTitle = currentUrl.hostname.replace(/^www\./, '');
+      const extracted =
+        contentType.includes('text/markdown') || currentUrl.pathname.endsWith('.md')
+          ? extractFromMarkdown(rawText, fallbackTitle)
+          : contentType.includes('text/plain')
+          ? { title: fallbackTitle, text: normalizeImportedText(rawText) }
+          : extractArticleFromHtml(rawText, fallbackTitle);
+
+      if (!extracted.text || extracted.text.length < 10) {
+        res.status(422).json({
+          error: 'Could not extract readable text from that page. Try pasting or uploading the file directly.',
+        });
+        return;
+      }
+
+      res.json({
+        title: extracted.title || fallbackTitle,
+        text: extracted.text,
+        sourceUrl: currentUrl.toString(),
+      });
+    } catch (err) {
+      const msg =
+        err instanceof Error && err.name === 'AbortError'
+          ? 'Timed out while loading that URL. Please try again.'
+          : err instanceof Error
+          ? err.message
+          : 'Could not import that URL.';
+      res.status(400).json({ error: msg });
+    }
+  });
+
   const isProd = process.env.NODE_ENV === 'production';
   const distDir = path.resolve(__dirname, 'dist');
 
   if (!isProd || !fs.existsSync(distDir)) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        hmr: false,
+        ws: false,
+      },
       appType: 'spa',
     });
+
+    // Vite 8.3 still injects /@vite/client and unconditionally opens a WebSocket
+    // on port 24678 even with hmr: false and ws: false, which throws
+    // "WebSocket closed without opened." in proxied HTTPS previews and locally.
+    // Replace the HMR transport with a no-op so CSS helpers (updateStyle,
+    // removeStyle, createHotContext) and import.meta.hot.send() calls (such as
+    // vite-plugin-pwa's dev hook) all succeed without opening a WebSocket or
+    // throwing SendBeforeConnectError.
+    app.get('/@vite/client', async (_req, res, next) => {
+      try {
+        const result = await vite.transformRequest('/@vite/client');
+        if (!result) {
+          next();
+          return;
+        }
+        const patched = result.code.replace(
+          /const transport = normalizeModuleRunnerTransport\(\(\(\) => \{[\s\S]*?\}\)\(\)\);/,
+          'const transport = { async connect() {}, async disconnect() {}, async send() {} };'
+        );
+        res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+        res.setHeader('Cache-Control', 'no-cache');
+        res.send(patched);
+      } catch (err) {
+        next(err);
+      }
+    });
+
     app.use(vite.middlewares);
   } else {
     app.use(express.static(distDir));

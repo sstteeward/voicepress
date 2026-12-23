@@ -2,6 +2,7 @@ import type { DialogueTurn, HostConfig, SpeakerRole, TurnTiming } from '../types
 
 export function countWords(text: string): number {
   const cleaned = text
+    .replace(/\[pause\s+\d+(?:\.\d+)?s?\]/gi, ' ')
     .replace(/<[a-z]+>/gi, ' ')
     .replace(/\|[^|]+\|/g, (m) => m.slice(1, -1))
     .trim();
@@ -15,7 +16,7 @@ export function estimateDurationSeconds(wordCount: number, wordsPerMinute = 152)
 }
 
 export function formatTimecode(seconds: number): string {
-  const safe = Number.isFinite(seconds) && seconds > 0 ? Math.floor(seconds) : 0;
+  const safe = Number.isFinite(seconds) && seconds > 0 ? Math.floor(seconds + 1e-3) : 0;
   const mins = Math.floor(safe / 60);
   const secs = safe % 60;
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
@@ -163,13 +164,21 @@ export function findActiveTurnId(
   return timings[0].id;
 }
 
-export function sanitizeFilename(title: string, fallback = 'voicepress-episode'): string {
+export function sanitizeExportFilename(
+  title: string,
+  extension: 'wav' | 'mp3' | 'srt' | 'vtt',
+  fallback = 'voicepress-episode'
+): string {
   const slug = title
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
     .slice(0, 60);
-  return `${slug || fallback}.wav`;
+  return `${slug || fallback}.${extension}`;
+}
+
+export function sanitizeFilename(title: string, fallback = 'voicepress-episode'): string {
+  return sanitizeExportFilename(title, 'wav', fallback);
 }
 
 export function getDialogueWordCount(turns: DialogueTurn[]): number {

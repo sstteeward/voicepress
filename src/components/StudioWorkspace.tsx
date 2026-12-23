@@ -3,23 +3,37 @@ import {
   ArrowDown,
   ArrowUp,
   Bookmark,
+  BookOpen,
   Check,
+  Clock,
+  FileUp,
+  History,
+  Layers,
   Loader2,
   Mic,
   Play,
   Plus,
+  Redo2,
+  RefreshCw,
   Trash2,
+  Undo2,
   Upload,
   Wand2,
 } from 'lucide-react';
 import type {
   ActiveAudioState,
+  AudioTakeRecord,
+  AutosaveDraft,
+  CastProfile,
+  ChapterItem,
   DialogueTurn,
   GeminiVoice,
   HostConfig,
   NarratorConfig,
   NarratorEngine,
+  NarratorPreset,
   PodcastSubTab,
+  PronunciationRule,
   SampleTemplate,
   ScriptLength,
   ScriptTone,
@@ -52,6 +66,19 @@ import {
 import { HostCard } from './HostCard';
 import { AutoTextarea } from './AutoTextarea';
 import { TranscribeModal } from './TranscribeModal';
+import { PausePickerButton } from './PausePickerButton';
+import { PronunciationDrawer } from './PronunciationDrawer';
+import { TakeHistoryPanel } from './TakeHistoryPanel';
+import { ImportModal } from './ImportModal';
+import { ChaptersDrawer } from './ChaptersDrawer';
+import { PresetBar } from './PresetBar';
+import {
+  applyPronunciationRules,
+  formatPauseSeconds,
+  sumPauseSeconds,
+  tokenizeForReadingProof,
+} from '../utils/pronunciationUtils';
+import { formatDraftAge } from '../utils/historyUtils';
 import { handleTabListKeyDown } from '../utils/tabKeyboard';
 
 interface StudioWorkspaceProps {
@@ -92,6 +119,47 @@ interface StudioWorkspaceProps {
   activeAudio: ActiveAudioState | null;
   currentTime: number;
   onSeekToTime: (time: number) => void;
+  pronunciationRules: PronunciationRule[];
+  onPronunciationRulesChange: (rules: PronunciationRule[]) => void;
+  episodeTakes: AudioTakeRecord[];
+  onSelectTake: (take: AudioTakeRecord, keepPosition?: boolean) => void;
+  onSetMasterTake: (takeId: string) => void;
+  onDeleteTake: (takeId: string) => void;
+  // Undo / Redo & Autosave recovery
+  canUndo: boolean;
+  canRedo: boolean;
+  onUndo: () => void;
+  onRedo: () => void;
+  recoverableDraft: AutosaveDraft | null;
+  onRestoreDraft: () => void;
+  onDiscardDraft: () => void;
+  // Custom presets & cast profiles
+  narratorPresets: NarratorPreset[];
+  onSaveNarratorPreset: (name: string) => void;
+  onApplyNarratorPreset: (id: string) => void;
+  onDeleteNarratorPreset: (id: string) => void;
+  castProfiles: CastProfile[];
+  onSaveCastProfile: (name: string) => void;
+  onApplyCastProfile: (id: string) => void;
+  onDeleteCastProfile: (id: string) => void;
+  // Patch editing (per-turn / per-section regeneration)
+  patchingKey: string | null;
+  onRegenerateTurn: (turnId: string) => void;
+  onRegenerateSection: (sectionIndex: number) => void;
+  // Chapters & batch queue
+  chapters: ChapterItem[];
+  onChaptersChange: (chapters: ChapterItem[]) => void;
+  onAutoSplitChapters: () => void;
+  chapterGapSeconds: number;
+  onChapterGapSecondsChange: (gap: number) => void;
+  isChapterQueueRunning: boolean;
+  onStartChapterQueue: () => void;
+  onStopChapterQueue: () => void;
+  onRetryChapter: (chapterId: string) => void;
+  chapterAudioReadyIds: Set<string>;
+  onDownloadChapter: (chapter: ChapterItem) => void;
+  onDownloadCombinedChapters: () => void;
+  onApplyImportedDocument: (doc: { title: string; text: string }) => void;
 }
 
 export function StudioWorkspace({
@@ -127,6 +195,43 @@ export function StudioWorkspace({
   activeAudio,
   currentTime,
   onSeekToTime,
+  pronunciationRules,
+  onPronunciationRulesChange,
+  episodeTakes,
+  onSelectTake,
+  onSetMasterTake,
+  onDeleteTake,
+  canUndo,
+  canRedo,
+  onUndo,
+  onRedo,
+  recoverableDraft,
+  onRestoreDraft,
+  onDiscardDraft,
+  narratorPresets,
+  onSaveNarratorPreset,
+  onApplyNarratorPreset,
+  onDeleteNarratorPreset,
+  castProfiles,
+  onSaveCastProfile,
+  onApplyCastProfile,
+  onDeleteCastProfile,
+  patchingKey,
+  onRegenerateTurn,
+  onRegenerateSection,
+  chapters,
+  onChaptersChange,
+  onAutoSplitChapters,
+  chapterGapSeconds,
+  onChapterGapSecondsChange,
+  isChapterQueueRunning,
+  onStartChapterQueue,
+  onStopChapterQueue,
+  onRetryChapter,
+  chapterAudioReadyIds,
+  onDownloadChapter,
+  onDownloadCombinedChapters,
+  onApplyImportedDocument,
 }: StudioWorkspaceProps) {
   const [subTab, setSubTab] = useState<PodcastSubTab>('dialogue');
   const [rawDraft, setRawDraft] = useState('');
@@ -134,6 +239,10 @@ export function StudioWorkspace({
   const [coverFailed, setCoverFailed] = useState(false);
   const [rawNotice, setRawNotice] = useState<string | null>(null);
   const [transcribeOpen, setTranscribeOpen] = useState(false);
+  const [dictionaryOpen, setDictionaryOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
+  const [chaptersOpen, setChaptersOpen] = useState(false);
+  const [proofShowSpoken, setProofShowSpoken] = useState(true);
 
   const activeTurnIdRef = useRef<string | null>(null);
   const cursorRef = useRef<number | null>(null);
@@ -150,7 +259,12 @@ export function StudioWorkspace({
   const podcastWordCount = getDialogueWordCount(turns);
   const narratorWordCount = countWords(sourceText);
   const activeWordCount = mode === 'podcast' ? podcastWordCount : narratorWordCount;
-  const estSeconds = estimateDurationSeconds(activeWordCount);
+  const activeScriptText =
+    mode === 'podcast' ? turns.map((t) => t.text).join('\n') : sourceText;
+  const totalPauseSeconds = sumPauseSeconds(activeScriptText);
+  const estSeconds = estimateDurationSeconds(activeWordCount) + Math.round(totalPauseSeconds);
+  const appliedPronunciations = applyPronunciationRules(activeScriptText, pronunciationRules);
+  const activeRuleCount = pronunciationRules.filter((r) => r.enabled).length;
 
   const canFollowAlong =
     mode === 'podcast' &&
@@ -272,6 +386,19 @@ export function StudioWorkspace({
     });
   };
 
+  const handleInsertTtsPause = (token: string) => {
+    const result = insertCueIntoText(sourceText, token, ttsCursorRef.current);
+    onSourceTextChange(result.nextText);
+    ttsCursorRef.current = result.nextCursor;
+    requestAnimationFrame(() => {
+      const el = ttsTextareaRef.current;
+      if (el) {
+        el.focus();
+        el.setSelectionRange(result.nextCursor, result.nextCursor);
+      }
+    });
+  };
+
   const selectedVoiceProfile =
     VOICE_PROFILES.find((v) => v.id === narrator.voice) ?? VOICE_PROFILES[0];
   const ttsCharCount = sourceText.length;
@@ -282,8 +409,44 @@ export function StudioWorkspace({
   const hostNameFor = (role: 'A' | 'B') =>
     role === 'A' ? hosts[0].name.trim() || 'Host A' : hosts[1].name.trim() || 'Host B';
 
+  const canPatchAudio = Boolean(activeAudio && activeAudio.wavBlob.size > 44 && !isGenerating && !patchingKey);
+
   return (
     <main className="mx-auto w-full max-w-[1280px] px-4 pt-5 pb-8 sm:px-6 sm:pt-6 lg:px-8 2xl:max-w-[1440px]">
+      {recoverableDraft && (
+        <div
+          role="status"
+          className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#DFE3E8] bg-white px-4 py-3 text-xs shadow-2xs"
+        >
+          <div className="flex items-center gap-2 text-[#111315]">
+            <History className="h-4 w-4 shrink-0 text-[#C43A28]" />
+            <span>
+              Unsaved draft recovered from{' '}
+              <strong className="font-semibold">
+                {formatDraftAge(recoverableDraft.updatedAt)}
+              </strong>
+              {recoverableDraft.title.trim() ? ` — "${recoverableDraft.title.trim()}"` : ''}
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={onDiscardDraft}
+              className="rounded-md px-2.5 py-1 font-medium text-[#68707A] hover:text-[#111315]"
+            >
+              Discard
+            </button>
+            <button
+              type="button"
+              onClick={onRestoreDraft}
+              className="rounded-md bg-[#111315] px-3 py-1 font-semibold text-white hover:bg-[#C43A28]"
+            >
+              Restore draft
+            </button>
+          </div>
+        </div>
+      )}
+
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start lg:gap-7 xl:grid-cols-[minmax(0,1fr)_396px] xl:gap-10 2xl:grid-cols-[minmax(0,1fr)_420px]">
         {/* Main Editorial Writing & Script Sheet */}
         <div className="min-w-0">
@@ -407,6 +570,29 @@ export function StudioWorkspace({
               <span className="font-mono tabular-nums">
                 ~{formatTimecode(estSeconds)} audio
               </span>
+              {totalPauseSeconds > 0 && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="font-mono tabular-nums text-[#4A515A]">
+                    +{formatPauseSeconds(totalPauseSeconds)} pauses
+                  </span>
+                </>
+              )}
+              {appliedPronunciations.appliedCount > 0 && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <button
+                    type="button"
+                    onClick={() => setDictionaryOpen(true)}
+                    className="font-medium text-[#C43A28] underline-offset-4 hover:underline"
+                  >
+                    {appliedPronunciations.appliedCount}{' '}
+                    {appliedPronunciations.appliedCount === 1
+                      ? 'pronunciation'
+                      : 'pronunciations'}
+                  </button>
+                </>
+              )}
               {mode === 'podcast' && (
                 <>
                   <span aria-hidden="true">·</span>
@@ -475,6 +661,39 @@ export function StudioWorkspace({
                     );
                   })}
                 </div>
+
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <div className="inline-flex items-center gap-0.5 sm:pb-3">
+                    <button
+                      type="button"
+                      disabled={!canUndo}
+                      onClick={onUndo}
+                      title="Undo (Ctrl/Cmd+Z)"
+                      aria-label="Undo edit"
+                      className="flex h-8 w-8 items-center justify-center rounded-md text-[#4A515A] hover:bg-[#EAECEF] hover:text-[#111315] disabled:opacity-30 sm:h-7 sm:w-7"
+                    >
+                      <Undo2 className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!canRedo}
+                      onClick={onRedo}
+                      title="Redo (Ctrl/Cmd+Shift+Z)"
+                      aria-label="Redo edit"
+                      className="flex h-8 w-8 items-center justify-center rounded-md text-[#4A515A] hover:bg-[#EAECEF] hover:text-[#111315] disabled:opacity-30 sm:h-7 sm:w-7"
+                    >
+                      <Redo2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setDictionaryOpen(true)}
+                    className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 whitespace-nowrap text-xs font-medium text-[#4A515A] underline-offset-4 transition-colors hover:text-[#C43A28] hover:underline sm:min-h-0 sm:pb-3"
+                  >
+                    <BookOpen className="h-3.5 w-3.5" />
+                    Dictionary{activeRuleCount > 0 ? ` (${activeRuleCount})` : ''}
+                  </button>
+                </div>
               </div>
 
               {subTab === 'dialogue' && (
@@ -532,6 +751,23 @@ export function StudioWorkspace({
                             </div>
 
                             <div className="flex items-center gap-0.5 opacity-80 transition-opacity group-hover:opacity-100 sm:gap-1 sm:opacity-70">
+                              {activeAudio && activeAudio.mode === 'podcast' && turn.text.trim() && (
+                                <button
+                                  type="button"
+                                  disabled={!canPatchAudio}
+                                  title="Re-render only this line and splice into audio"
+                                  aria-label={`Re-render turn ${index + 1}`}
+                                  onClick={() => onRegenerateTurn(turn.id)}
+                                  className="inline-flex h-10 items-center gap-1 rounded-md px-2 text-[11px] font-medium text-[#4A515A] hover:bg-[#FDF2F0] hover:text-[#C43A28] disabled:opacity-40 sm:h-8"
+                                >
+                                  {patchingKey === `turn:${turn.id}` ? (
+                                    <Loader2 className="h-3 w-3 animate-spin text-[#C43A28]" />
+                                  ) : (
+                                    <RefreshCw className="h-3 w-3" />
+                                  )}
+                                  <span className="hidden md:inline">Patch</span>
+                                </button>
+                              )}
                               <button
                                 type="button"
                                 aria-label={`Move turn ${index + 1} up`}
@@ -616,6 +852,10 @@ export function StudioWorkspace({
                           {cue.token}
                         </button>
                       ))}
+                      <PausePickerButton
+                        onInsertPause={handleInsertCue}
+                        title="Insert a spoken pause cue into the active dialogue line"
+                      />
                     </div>
                   </div>
                 </div>
@@ -860,18 +1100,27 @@ export function StudioWorkspace({
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-[#EAEDF0] pt-1.5 sm:border-t-0 sm:pt-0 sm:pb-3">
                   <button
                     type="button"
-                    onClick={() => setTranscribeOpen(true)}
-                    className="inline-flex min-h-[40px] items-center gap-1.5 whitespace-nowrap text-xs font-medium text-[#C43A28] underline-offset-4 hover:underline sm:min-h-0"
+                    onClick={() => setImportOpen(true)}
+                    className="inline-flex min-h-[40px] items-center gap-1.5 whitespace-nowrap text-xs font-medium text-[#4A515A] underline-offset-4 transition-colors hover:text-[#111315] hover:underline sm:min-h-0"
                   >
-                    <Upload className="h-3.5 w-3.5" />
-                    Transcribe audio
+                    <FileUp className="h-3.5 w-3.5" />
+                    Import
                   </button>
                   <button
                     type="button"
-                    onClick={() => onSourceTextChange(cleanArticleText(sourceText))}
-                    className="inline-flex min-h-[40px] items-center whitespace-nowrap text-xs font-medium text-[#4A515A] underline-offset-4 hover:text-[#111315] hover:underline sm:min-h-0"
+                    onClick={() => setChaptersOpen(true)}
+                    className="inline-flex min-h-[40px] items-center gap-1.5 whitespace-nowrap text-xs font-medium text-[#4A515A] underline-offset-4 transition-colors hover:text-[#111315] hover:underline sm:min-h-0"
                   >
-                    Clean spacing
+                    <Layers className="h-3.5 w-3.5" />
+                    Chapters{chapters.length > 0 ? ` (${chapters.length})` : ''}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDictionaryOpen(true)}
+                    className="inline-flex min-h-[40px] items-center gap-1.5 whitespace-nowrap text-xs font-medium text-[#4A515A] underline-offset-4 transition-colors hover:text-[#C43A28] hover:underline sm:min-h-0"
+                  >
+                    <BookOpen className="h-3.5 w-3.5" />
+                    Dictionary{activeRuleCount > 0 ? ` (${activeRuleCount})` : ''}
                   </button>
                 </div>
               </div>
@@ -883,6 +1132,47 @@ export function StudioWorkspace({
                   aria-labelledby="narrator-tab-write"
                   className="overflow-hidden rounded-xl border border-[#D4D9DF] bg-white transition-colors focus-within:border-[#C43A28]"
                 >
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EAEDF0] bg-[#FAFBFD] px-3 py-1.5">
+                    <div className="inline-flex items-center gap-0.5">
+                      <button
+                        type="button"
+                        disabled={!canUndo}
+                        onClick={onUndo}
+                        title="Undo (Ctrl/Cmd+Z)"
+                        aria-label="Undo edit"
+                        className="flex h-8 w-8 items-center justify-center rounded-md text-[#4A515A] hover:bg-[#EAECEF] hover:text-[#111315] disabled:opacity-30 sm:h-7 sm:w-7"
+                      >
+                        <Undo2 className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={!canRedo}
+                        onClick={onRedo}
+                        title="Redo (Ctrl/Cmd+Shift+Z)"
+                        aria-label="Redo edit"
+                        className="flex h-8 w-8 items-center justify-center rounded-md text-[#4A515A] hover:bg-[#EAECEF] hover:text-[#111315] disabled:opacity-30 sm:h-7 sm:w-7"
+                      >
+                        <Redo2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                    <div className="flex items-center gap-x-4">
+                      <button
+                        type="button"
+                        onClick={() => setTranscribeOpen(true)}
+                        className="inline-flex min-h-[34px] items-center gap-1.5 whitespace-nowrap text-xs font-medium text-[#C43A28] underline-offset-4 hover:underline sm:min-h-0"
+                      >
+                        <Upload className="h-3.5 w-3.5" />
+                        Transcribe audio
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onSourceTextChange(cleanArticleText(sourceText))}
+                        className="inline-flex min-h-[34px] items-center whitespace-nowrap text-xs font-medium text-[#4A515A] underline-offset-4 hover:text-[#111315] hover:underline sm:min-h-0"
+                      >
+                        Clean spacing
+                      </button>
+                    </div>
+                  </div>
                   <label htmlFor="narrator-article-text" className="sr-only">
                     Text to convert to speech
                   </label>
@@ -924,6 +1214,10 @@ export function StudioWorkspace({
                           {cue.token}
                         </button>
                       ))}
+                      <PausePickerButton
+                        compact
+                        onInsertPause={handleInsertTtsPause}
+                      />
                     </div>
 
                     <div className="flex items-center gap-2.5">
@@ -959,17 +1253,107 @@ export function StudioWorkspace({
                 >
                   {paragraphs.length === 0 ? (
                     <p className="text-sm text-[#68707A]">
-                      Type or paste text in Write &amp; Paste to preview paragraph flow.
+                      Type or paste text in Write &amp; Paste to preview paragraph flow, pauses, and pronunciation overrides.
                     </p>
                   ) : (
-                    paragraphs.map((paragraph, idx) => (
-                      <p
-                        key={idx}
-                        className="font-display text-[19px] leading-[1.68] text-[#1C2025]"
-                      >
-                        {paragraph}
-                      </p>
-                    ))
+                    <>
+                      {(appliedPronunciations.appliedCount > 0 || totalPauseSeconds > 0) && (
+                        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EAEDF0] pb-3 text-xs text-[#68707A]">
+                          <span>
+                            {appliedPronunciations.appliedCount > 0 && (
+                              <>
+                                <strong className="font-semibold text-[#111315]">
+                                  {appliedPronunciations.appliedCount}
+                                </strong>{' '}
+                                pronunciation{' '}
+                                {appliedPronunciations.appliedCount === 1
+                                  ? 'override'
+                                  : 'overrides'}
+                              </>
+                            )}
+                            {appliedPronunciations.appliedCount > 0 && totalPauseSeconds > 0 && ' · '}
+                            {totalPauseSeconds > 0 && (
+                              <span className="font-mono tabular-nums">
+                                +{formatPauseSeconds(totalPauseSeconds)} silence
+                              </span>
+                            )}
+                          </span>
+                          {appliedPronunciations.appliedCount > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => setProofShowSpoken((prev) => !prev)}
+                              className="font-medium text-[#C43A28] underline-offset-4 hover:underline"
+                            >
+                              {proofShowSpoken ? 'Show original spelling' : 'Show spoken preview'}
+                            </button>
+                          )}
+                        </div>
+                      )}
+
+                      {paragraphs.map((paragraph, idx) => {
+                        const tokens = tokenizeForReadingProof(paragraph, pronunciationRules);
+                        const isPatchingThis = patchingKey === `section:${idx}`;
+                        return (
+                          <div key={idx} className="group relative">
+                            <p className="font-display text-[19px] leading-[1.72] text-[#1C2025]">
+                              {tokens.map((token, tIdx) => {
+                                if (token.type === 'text') {
+                                  return <span key={tIdx}>{token.value}</span>;
+                                }
+                                if (token.type === 'pause') {
+                                  return (
+                                    <span
+                                      key={tIdx}
+                                      title={`Timed silence: ${formatPauseSeconds(token.seconds)}`}
+                                      className="font-mono mx-1.5 inline-flex items-center gap-1 rounded border border-[#DFE3E8] bg-[#F4F6F8] px-1.5 py-0.5 align-middle text-[11px] font-medium text-[#4A515A]"
+                                    >
+                                      <Clock className="h-3 w-3 text-[#68707A]" />
+                                      {formatPauseSeconds(token.seconds)}
+                                    </span>
+                                  );
+                                }
+                                if (token.type === 'cue') {
+                                  return (
+                                    <span
+                                      key={tIdx}
+                                      className="font-mono mx-1 inline-block rounded bg-[#F8F9FB] px-1.5 py-0.5 align-middle text-[12px] text-[#68707A]"
+                                    >
+                                      {token.value}
+                                    </span>
+                                  );
+                                }
+                                return (
+                                  <span
+                                    key={tIdx}
+                                    title={`${token.original} → spoken as "${token.spokenAs}"`}
+                                    onClick={() => setDictionaryOpen(true)}
+                                    className="cursor-pointer border-b-2 border-dotted border-[#C43A28] pb-0.5 text-[#111315] transition-colors hover:bg-[#FDF2F0]"
+                                  >
+                                    {proofShowSpoken ? token.spokenAs : token.original}
+                                  </span>
+                                );
+                              })}
+                            </p>
+                            {activeAudio && activeAudio.mode === 'narrator' && (
+                              <button
+                                type="button"
+                                disabled={!canPatchAudio}
+                                onClick={() => onRegenerateSection(idx)}
+                                aria-label={`Re-render paragraph ${idx + 1}`}
+                                className="mt-1 inline-flex items-center gap-1 rounded-md border border-[#DFE3E8] bg-[#FAFBFD] px-2 py-0.5 text-[11px] font-medium text-[#4A515A] transition-colors hover:border-[#C43A28] hover:text-[#C43A28] disabled:opacity-40"
+                              >
+                                {isPatchingThis ? (
+                                  <Loader2 className="h-3 w-3 animate-spin" />
+                                ) : (
+                                  <RefreshCw className="h-3 w-3" />
+                                )}
+                                Re-render section
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </>
                   )}
                 </article>
               )}
@@ -999,16 +1383,30 @@ export function StudioWorkspace({
 
             <div className="p-4">
               {mode === 'podcast' ? (
-                <div className="divide-y divide-[#E6E9ED]">
-                  <HostCard
-                    host={hosts[0]}
-                    label="Host A"
-                    onChange={(updated) => onHostsChange([updated, hosts[1]])}
-                  />
-                  <HostCard
-                    host={hosts[1]}
-                    label="Host B"
-                    onChange={(updated) => onHostsChange([hosts[0], updated])}
+                <div className="space-y-3">
+                  <div className="divide-y divide-[#E6E9ED]">
+                    <HostCard
+                      host={hosts[0]}
+                      label="Host A"
+                      onChange={(updated) => onHostsChange([updated, hosts[1]])}
+                    />
+                    <HostCard
+                      host={hosts[1]}
+                      label="Host B"
+                      onChange={(updated) => onHostsChange([hosts[0], updated])}
+                    />
+                  </div>
+                  <PresetBar
+                    label="Saved cast profiles"
+                    placeholder="e.g. Morning Brief"
+                    presets={castProfiles.map((p) => ({
+                      id: p.id,
+                      name: p.name,
+                      meta: `${p.hosts[0].name} (${p.hosts[0].voice}) & ${p.hosts[1].name} (${p.hosts[1].voice})`,
+                    }))}
+                    onApply={onApplyCastProfile}
+                    onSave={onSaveCastProfile}
+                    onDelete={onDeleteCastProfile}
                   />
                 </div>
               ) : (
@@ -1188,6 +1586,19 @@ export function StudioWorkspace({
                       className="w-full resize-none rounded-lg border border-[#D4D9DF] bg-white px-3 py-2 text-[13px] leading-relaxed text-[#111315] placeholder:text-[#8A929B] focus:border-[#C43A28] focus:outline-none"
                     />
                   </div>
+
+                  <PresetBar
+                    label="Saved voice presets"
+                    placeholder="e.g. Late-Night Read"
+                    presets={narratorPresets.map((p) => ({
+                      id: p.id,
+                      name: p.name,
+                      meta: `${p.voice} · ${p.language} · ${p.stylePrompt}`,
+                    }))}
+                    onApply={onApplyNarratorPreset}
+                    onSave={onSaveNarratorPreset}
+                    onDelete={onDeleteNarratorPreset}
+                  />
                 </div>
               )}
 
@@ -1241,6 +1652,14 @@ export function StudioWorkspace({
               </div>
             </div>
           </div>
+
+          <TakeHistoryPanel
+            takes={episodeTakes}
+            activeTakeId={activeAudio?.takeId ?? null}
+            onSelectTake={onSelectTake}
+            onSetMasterTake={onSetMasterTake}
+            onDeleteTake={onDeleteTake}
+          />
         </aside>
       </div>
 
@@ -1261,6 +1680,43 @@ export function StudioWorkspace({
             setShowParagraphPreview(false);
           }
         }}
+      />
+      <PronunciationDrawer
+        isOpen={dictionaryOpen}
+        onClose={() => setDictionaryOpen(false)}
+        rules={pronunciationRules}
+        onRulesChange={onPronunciationRulesChange}
+        activeScriptText={activeScriptText}
+        previewVoice={mode === 'podcast' ? hosts[0].voice : narrator.voice}
+        previewLanguage={mode === 'podcast' ? 'en-US' : narrator.language}
+        previewStyle={mode === 'podcast' ? hosts[0].stylePrompt : narrator.stylePrompt}
+        onPreviewPronunciation={onPreviewVoice}
+        isPreviewing={isPreviewingVoice}
+      />
+      <ImportModal
+        open={importOpen}
+        onClose={() => setImportOpen(false)}
+        onApply={(doc) => {
+          onApplyImportedDocument(doc);
+          setShowParagraphPreview(false);
+        }}
+      />
+      <ChaptersDrawer
+        open={chaptersOpen}
+        onClose={() => setChaptersOpen(false)}
+        chapters={chapters}
+        onChaptersChange={onChaptersChange}
+        onAutoSplitFromScript={onAutoSplitChapters}
+        hasSourceScript={sourceText.trim().length > 0}
+        gapSeconds={chapterGapSeconds}
+        onGapSecondsChange={onChapterGapSecondsChange}
+        isQueueRunning={isChapterQueueRunning}
+        onStartQueue={onStartChapterQueue}
+        onStopQueue={onStopChapterQueue}
+        onRetryChapter={onRetryChapter}
+        chapterAudioReadyIds={chapterAudioReadyIds}
+        onDownloadChapter={onDownloadChapter}
+        onDownloadCombined={onDownloadCombinedChapters}
       />
     </main>
   );
