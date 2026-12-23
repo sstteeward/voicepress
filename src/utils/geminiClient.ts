@@ -129,14 +129,9 @@ export interface ImportUrlResponse {
   sourceUrl: string;
 }
 
-<<<<<<< HEAD
 export async function importArticleFromUrl(url: string, signal?: AbortSignal): Promise<ImportUrlResponse> {
   const response = await fetch('/api/import/url', {
     signal,
-=======
-export async function importArticleFromUrl(url: string): Promise<ImportUrlResponse> {
-  const response = await fetch('/api/import/url', {
->>>>>>> 7865b27fe90f3c6f2dee93b3814b2e6bd43ce730
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ url }),

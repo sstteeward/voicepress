@@ -76,11 +76,7 @@ export function formatGeminiErrorResponse(
     return {
       status: 503,
       message:
-<<<<<<< HEAD
         'Set GEMINI_API_KEY in .env.local or your server secrets, then restart the server.',
-=======
-        'GEMINI_API_KEY is not configured on the server. Add it in Settings > Secrets to use this feature.',
->>>>>>> 7865b27fe90f3c6f2dee93b3814b2e6bd43ce730
     };
   }
 

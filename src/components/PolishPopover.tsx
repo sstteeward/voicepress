@@ -55,17 +55,10 @@ export function PolishPopover({
         aria-expanded={open}
         aria-label="Audio polish and music bed"
         onClick={() => setOpen((prev) => !prev)}
-<<<<<<< HEAD
         className={`flex size-10 items-center justify-center gap-2 rounded-lg border text-[13px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto sm:px-3 ${
           active || open
             ? 'border-[#C43A28] bg-[#FDF4F2] text-[#C43A28]'
             : 'border-line bg-canvas text-ink enabled:hover:border-accent enabled:hover:text-accent'
-=======
-        className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border px-2.5 py-2 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-40 sm:min-h-0 sm:px-3 sm:py-1.5 ${
-          active || open
-            ? 'border-[#C43A28] bg-[#FDF4F2] text-[#C43A28]'
-            : 'border-[#D4D9DF] bg-white text-[#4A515A] hover:border-[#111315] hover:text-[#111315]'
->>>>>>> 7865b27fe90f3c6f2dee93b3814b2e6bd43ce730
         }`}
       >
         {isApplying ? (
@@ -81,16 +74,11 @@ export function PolishPopover({
           <div
             aria-hidden="true"
             onClick={() => setOpen(false)}
-<<<<<<< HEAD
             className="player-backdrop fixed inset-0 z-40 bg-black/25"
-=======
-            className="fixed inset-0 z-40 bg-black/25 sm:hidden"
->>>>>>> 7865b27fe90f3c6f2dee93b3814b2e6bd43ce730
           />
           <div
             role="dialog"
             aria-label="Audio polish settings"
-<<<<<<< HEAD
             className="player-popover right-3 left-3 z-50 overflow-y-auto rounded-xl border border-line bg-surface p-4 shadow-xl sm:left-auto sm:w-80"
           >
           <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-[#EAEDF0]">
@@ -100,17 +88,6 @@ export function PolishPopover({
               </h3>
               <p className="text-[11px] text-[#68707A]">
                 Applies to previews and exports
-=======
-            className="fixed right-3 bottom-[76px] left-3 z-50 max-h-[calc(100dvh-100px)] overflow-y-auto rounded-xl border border-[#DFE3E8] bg-white p-4 shadow-2xl ring-1 ring-black/5 sm:absolute sm:right-0 sm:bottom-full sm:left-auto sm:mb-2 sm:w-80 sm:max-h-none"
-          >
-          <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-[#EAEDF0]">
-            <div>
-              <h3 className="text-xs font-semibold text-[#111315]">
-                Background Music & Polish
-              </h3>
-              <p className="text-[11px] text-[#68707A]">
-                Applied cleanly to preview & exports
->>>>>>> 7865b27fe90f3c6f2dee93b3814b2e6bd43ce730
               </p>
             </div>
             <button

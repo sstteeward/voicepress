@@ -134,10 +134,7 @@ export default defineConfig(() => {
         },
         devOptions: {
           enabled: true,
-<<<<<<< HEAD
           suppressWarnings: true,
-=======
->>>>>>> 7865b27fe90f3c6f2dee93b3814b2e6bd43ce730
           type: 'module',
           navigateFallback: 'index.html',
         },
@@ -152,13 +149,8 @@ export default defineConfig(() => {
           if (error) {
             return;
           }
-<<<<<<< HEAD
           const distDir = path.resolve(import.meta.dirname, 'dist');
           const srcAssets = path.resolve(import.meta.dirname, 'src/assets');
-=======
-          const distDir = path.resolve(__dirname, 'dist');
-          const srcAssets = path.resolve(__dirname, 'src/assets');
->>>>>>> 7865b27fe90f3c6f2dee93b3814b2e6bd43ce730
           const distAssets = path.resolve(distDir, 'src/assets');
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
@@ -174,11 +166,7 @@ export default defineConfig(() => {
     resolve: {
       dedupe: ['react', 'react-dom'],
       alias: {
-<<<<<<< HEAD
         '@': path.resolve(import.meta.dirname, '.'),
-=======
-        '@': path.resolve(__dirname, '.'),
->>>>>>> 7865b27fe90f3c6f2dee93b3814b2e6bd43ce730
       },
     },
     server: {

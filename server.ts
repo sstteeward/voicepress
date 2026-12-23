@@ -1,8 +1,4 @@
-<<<<<<< HEAD
 import dotenv from 'dotenv';
-=======
-import 'dotenv/config';
->>>>>>> 7865b27fe90f3c6f2dee93b3814b2e6bd43ce730
 import express from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -33,7 +29,6 @@ const __dirname = path.dirname(__filename);
 const ALLOWED_VOICES = new Set(['Puck', 'Charon', 'Kore', 'Fenrir', 'Zephyr']);
 const ALLOWED_LANGUAGES = new Set(['en-US', 'en-GB', 'es-ES', 'fr-FR', 'de-DE', 'ja-JP']);
 
-<<<<<<< HEAD
 dotenv.config({ path: ['.env.local', '.env'], quiet: true });
 const apiKey = (process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY)?.trim();
 if (!apiKey) {
@@ -51,38 +46,12 @@ function createClient(apiVersion?: string) {
 const ai = createClient();
 // Audio interactions require the v1beta speech configuration.
 const audioAi = createClient('v1beta');
-=======
-// Shared client for text/script generation
-const ai = new GoogleGenAI({
-  apiKey: process.env.GEMINI_API_KEY,
-  httpOptions: {
-    headers: {
-      'User-Agent': 'aistudio-build',
-    },
-  },
-});
-
-// Dedicated v1beta client required for Gemini 3.8 TTS models and speech_metadata/speech_config
-const audioAi = new GoogleGenAI({
-  apiKey: process.env.GEMINI_API_KEY,
-  apiVersion: 'v1beta',
-  httpOptions: {
-    headers: {
-      'User-Agent': 'aistudio-build',
-    },
-  },
-});
->>>>>>> 7865b27fe90f3c6f2dee93b3814b2e6bd43ce730
 
 function formatGeminiError(
   err: unknown,
   context: 'script' | 'audio' | 'transcribe' = 'audio'
 ): { status: number; message: string } {
-<<<<<<< HEAD
   return formatGeminiErrorResponse(err, Boolean(apiKey), context);
-=======
-  return formatGeminiErrorResponse(err, Boolean(process.env.GEMINI_API_KEY), context);
->>>>>>> 7865b27fe90f3c6f2dee93b3814b2e6bd43ce730
 }
 
 function getToneDirective(tone: string): string {
@@ -143,14 +112,11 @@ async function startServer() {
   });
 
   app.post('/api/script', async (req, res) => {
-<<<<<<< HEAD
     if (!ai) {
       const { status, message } = formatGeminiError('Missing API key');
       res.status(status).json({ error: message });
       return;
     }
-=======
->>>>>>> 7865b27fe90f3c6f2dee93b3814b2e6bd43ce730
     try {
       const body = req.body ?? {};
       const articleText = typeof body.articleText === 'string' ? body.articleText.trim() : '';
@@ -250,14 +216,11 @@ async function startServer() {
   });
 
   app.post('/api/tts/podcast', async (req, res) => {
-<<<<<<< HEAD
     if (!audioAi) {
       const { status, message } = formatGeminiError('Missing API key');
       res.status(status).json({ error: message });
       return;
     }
-=======
->>>>>>> 7865b27fe90f3c6f2dee93b3814b2e6bd43ce730
     try {
       const body = req.body ?? {};
       const rawTurns = Array.isArray(body.turns) ? body.turns : [];
@@ -386,14 +349,11 @@ async function startServer() {
   });
 
   app.post('/api/tts/narrate', async (req, res) => {
-<<<<<<< HEAD
     if (!audioAi) {
       const { status, message } = formatGeminiError('Missing API key');
       res.status(status).json({ error: message });
       return;
     }
-=======
->>>>>>> 7865b27fe90f3c6f2dee93b3814b2e6bd43ce730
     try {
       const body = req.body ?? {};
       const text = typeof body.text === 'string' ? body.text.trim() : '';
@@ -557,14 +517,11 @@ async function startServer() {
   };
 
   app.post('/api/transcribe', async (req, res) => {
-<<<<<<< HEAD
     if (!audioAi) {
       const { status, message } = formatGeminiError('Missing API key');
       res.status(status).json({ error: message });
       return;
     }
-=======
->>>>>>> 7865b27fe90f3c6f2dee93b3814b2e6bd43ce730
     try {
       const body = req.body ?? {};
       const rawBase64 = typeof body.audioBase64 === 'string' ? body.audioBase64.trim() : '';
@@ -775,11 +732,7 @@ async function startServer() {
   }
 
   const port = Number(process.env.PORT) || 3000;
-<<<<<<< HEAD
   app.listen(port, process.env.VOICEPRESS_HOST || '0.0.0.0', () => {
-=======
-  app.listen(port, '0.0.0.0', () => {
->>>>>>> 7865b27fe90f3c6f2dee93b3814b2e6bd43ce730
     console.log(`Voicepress server listening on http://localhost:${port}`);
   });
 }

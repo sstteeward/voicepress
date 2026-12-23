@@ -19,13 +19,10 @@
 }
 
 @layer base {
-<<<<<<< HEAD
   html:has(dialog[open]) {
     overflow: hidden;
   }
 
-=======
->>>>>>> 7865b27fe90f3c6f2dee93b3814b2e6bd43ce730
   html {
     font-family: var(--font-sans);
     background-color: var(--color-canvas);
@@ -62,7 +59,6 @@
     transition-duration: 0.01ms !important;
   }
 }
-<<<<<<< HEAD
 
 /* The canvas draws the playhead. Keep the native slider's travel aligned with it. */
 .player-seek::-webkit-slider-thumb {
@@ -101,5 +97,3 @@
     max-height: calc(100dvh - 11rem);
   }
 }
-=======
->>>>>>> 7865b27fe90f3c6f2dee93b3814b2e6bd43ce730

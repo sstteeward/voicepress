@@ -18,10 +18,7 @@ interface ExportMenuProps {
   placement?: 'top' | 'bottom';
   buttonLabel?: string;
   compactIconOnly?: boolean;
-<<<<<<< HEAD
   player?: boolean;
-=======
->>>>>>> 7865b27fe90f3c6f2dee93b3814b2e6bd43ce730
   ariaLabel?: string;
   onExport: (format: ExportFormat) => Promise<void> | void;
 }
@@ -33,10 +30,7 @@ export function ExportMenu({
   placement = 'top',
   buttonLabel = 'Export',
   compactIconOnly = false,
-<<<<<<< HEAD
   player = false,
-=======
->>>>>>> 7865b27fe90f3c6f2dee93b3814b2e6bd43ce730
   ariaLabel = 'Export audio and captions',
   onExport,
 }: ExportMenuProps) {
@@ -98,7 +92,6 @@ export function ExportMenu({
           setErrorMessage(null);
           setOpen((prev) => !prev);
         }}
-<<<<<<< HEAD
         className={`flex items-center justify-center gap-1.5 rounded-lg border font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
           player
             ? 'size-10 border-accent bg-accent text-[13px] text-white enabled:hover:bg-accent-hover disabled:border-line disabled:bg-canvas disabled:text-ink-secondary sm:w-auto sm:px-3'
@@ -107,20 +100,6 @@ export function ExportMenu({
       >
         {busyFormat ? (
           <Loader2 className="h-3.5 w-3.5 animate-spin" />
-=======
-        className={`flex items-center justify-center gap-1.5 rounded-lg border bg-white text-xs font-semibold text-[#111315] transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
-          open
-            ? 'border-[#C43A28] bg-[#FDF2F0] text-[#C43A28]'
-            : 'border-[#D4D9DF] hover:border-[#111315]'
-        } ${
-          compactIconOnly
-            ? 'h-10 w-10 sm:h-9 sm:w-auto sm:px-2.5'
-            : 'min-h-[40px] min-w-[40px] px-2.5 py-2 sm:min-h-0 sm:min-w-0 sm:px-3'
-        }`}
-      >
-        {busyFormat ? (
-          <Loader2 className="h-3.5 w-3.5 animate-spin text-[#C43A28]" />
->>>>>>> 7865b27fe90f3c6f2dee93b3814b2e6bd43ce730
         ) : (
           <Download className="h-3.5 w-3.5 shrink-0" />
         )}
@@ -137,15 +116,10 @@ export function ExportMenu({
         <div
           role="menu"
           aria-label="Export format options"
-<<<<<<< HEAD
           className={`z-50 w-[264px] max-w-[calc(100vw-2rem)] overflow-y-auto rounded-xl border border-line bg-surface py-1.5 shadow-xl ${
             player
               ? 'player-popover right-3'
               : `absolute right-0 ${placement === 'top' ? 'bottom-full mb-2' : 'top-full mt-2'}`
-=======
-          className={`absolute right-0 z-50 w-[264px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border border-[#D4D9DF] bg-white py-1.5 shadow-xl ${
-            placement === 'top' ? 'bottom-full mb-2' : 'top-full mt-2'
->>>>>>> 7865b27fe90f3c6f2dee93b3814b2e6bd43ce730
           }`}
         >
           <p className="px-3 pt-1 pb-1.5 text-[10px] font-semibold tracking-wider text-[#68707A] uppercase">
@@ -161,11 +135,7 @@ export function ExportMenu({
           >
             <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#F2F4F7] text-[#4A515A]">
               {busyFormat === 'wav' ? (
-<<<<<<< HEAD
                 <Loader2 className="h-4 w-4 animate-spin" />
-=======
-                <Loader2 className="h-4 w-4 animate-spin text-[#C43A28]" />
->>>>>>> 7865b27fe90f3c6f2dee93b3814b2e6bd43ce730
               ) : (
                 <FileAudio className="h-4 w-4" />
               )}

@@ -1,7 +1,4 @@
-<<<<<<< HEAD
 import { Wordmark } from './components/Wordmark';
-=======
->>>>>>> 7865b27fe90f3c6f2dee93b3814b2e6bd43ce730
 import { useEffect, useRef, useState } from 'react';
 import type {
   ActiveAudioState,
@@ -415,23 +412,15 @@ export default function App() {
     canonical.setAttribute('href', canonicalUrl);
   }, [activeView, mode]);
 
-<<<<<<< HEAD
   const handleNavigate = (nextView: AppView, nextMode?: StudioMode, hash?: string) => {
     if (hash) {
       window.history.pushState(null, '', getPathForView(nextView, nextMode ?? mode) + hash);
     }
-=======
-  const handleNavigate = (nextView: AppView, nextMode?: StudioMode) => {
->>>>>>> 7865b27fe90f3c6f2dee93b3814b2e6bd43ce730
     setActiveView(nextView);
     if (nextMode) {
       setMode(nextMode);
     }
-<<<<<<< HEAD
     if (!hash) window.scrollTo({ top: 0, behavior: 'smooth' });
-=======
-    window.scrollTo({ top: 0, behavior: 'smooth' });
->>>>>>> 7865b27fe90f3c6f2dee93b3814b2e6bd43ce730
   };
 
   const replaceActiveAudio = (next: ActiveAudioState) => {
@@ -1455,10 +1444,7 @@ export default function App() {
 
       {activeView === 'voices' && (
         <VoiceGuide
-<<<<<<< HEAD
           assignedVoices={{ narrator: narrator.voice, A: hosts[0].voice, B: hosts[1].voice }}
-=======
->>>>>>> 7865b27fe90f3c6f2dee93b3814b2e6bd43ce730
           onPreviewVoice={handlePreviewVoice}
           onAssignVoice={handleAssignVoice}
           previewError={voicePreviewError}
@@ -1470,92 +1456,6 @@ export default function App() {
       )}
       </div>
 
-<<<<<<< HEAD
-=======
-      <nav
-        aria-label="Site directory"
-        className={`mx-auto w-full border-t border-[#DFE3E8] px-4 pt-5 pb-[calc(5.5rem+env(safe-area-inset-bottom,0px))] sm:px-6 sm:pb-[calc(6.25rem+env(safe-area-inset-bottom,0px))] lg:px-8 ${
-          activeView === 'studio'
-            ? 'max-w-[1280px] 2xl:max-w-[1440px]'
-            : 'max-w-[1040px] 2xl:max-w-[1200px]'
-        }`}
-      >
-        <div className="flex flex-col gap-3 text-xs text-[#68707A] sm:flex-row sm:items-center sm:justify-between">
-          <p className="font-medium text-[#4A515A]">
-            Voicepress — Text to Speech &amp; Dialogue Studio
-          </p>
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-            <a
-              href="/"
-              onClick={(e) => {
-                if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
-                e.preventDefault();
-                handleNavigate('studio', 'narrator');
-              }}
-              className="inline-flex min-h-[36px] items-center transition-colors hover:text-[#111315] sm:min-h-0"
-            >
-              Text to Speech
-            </a>
-            <a
-              href="/dialogue"
-              onClick={(e) => {
-                if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
-                e.preventDefault();
-                handleNavigate('studio', 'podcast');
-              }}
-              className="inline-flex min-h-[36px] items-center transition-colors hover:text-[#111315] sm:min-h-0"
-            >
-              Two-Host Dialogue
-            </a>
-            <a
-              href="/voices"
-              onClick={(e) => {
-                if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
-                e.preventDefault();
-                handleNavigate('voices');
-              }}
-              className="inline-flex min-h-[36px] items-center transition-colors hover:text-[#111315] sm:min-h-0"
-            >
-              Voice Guide
-            </a>
-            <a
-              href="/saved"
-              onClick={(e) => {
-                if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
-                e.preventDefault();
-                handleNavigate('library');
-              }}
-              className="inline-flex min-h-[36px] items-center transition-colors hover:text-[#111315] sm:min-h-0"
-            >
-              Saved Audio
-            </a>
-            <a
-              href="/sitemap"
-              onClick={(e) => {
-                if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
-                e.preventDefault();
-                handleNavigate('sitemap');
-              }}
-              className={`inline-flex min-h-[36px] items-center transition-colors hover:text-[#111315] sm:min-h-0 ${
-                activeView === 'sitemap' ? 'font-semibold text-[#C43A28]' : ''
-              }`}
-            >
-              Sitemap
-            </a>
-            <a
-              href="/sitemap.xml"
-              className="font-mono inline-flex min-h-[36px] items-center text-[11px] transition-colors hover:text-[#111315] sm:min-h-0"
-            >
-              XML
-            </a>
-            <PWAInstallButton variant="footer" />
-          </div>
-        </div>
-      </nav>
-
-      <OfflineIndicator />
-
->>>>>>> 7865b27fe90f3c6f2dee93b3814b2e6bd43ce730
       <AudioDock
         activeAudio={activeAudio}
         isGenerating={isGenerating}
@@ -1566,7 +1466,6 @@ export default function App() {
         seekRequest={seekRequest}
       />
 
-<<<<<<< HEAD
       <nav
         aria-label="Site directory"
         className="border-t border-line bg-surface px-4 pb-[env(safe-area-inset-bottom,0px)] sm:px-6 lg:px-8"
@@ -1603,8 +1502,6 @@ export default function App() {
 
       <OfflineIndicator />
 
-=======
->>>>>>> 7865b27fe90f3c6f2dee93b3814b2e6bd43ce730
       <ConfirmDialog
         isOpen={pendingAction !== null}
         title="Discard unsaved changes?"

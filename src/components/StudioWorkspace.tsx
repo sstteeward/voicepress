@@ -2,11 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
-<<<<<<< HEAD
   AudioLines,
   MessagesSquare,
-=======
->>>>>>> 7865b27fe90f3c6f2dee93b3814b2e6bd43ce730
   Bookmark,
   BookOpen,
   Check,
@@ -437,11 +434,7 @@ export function StudioWorkspace({
             <button
               type="button"
               onClick={onDiscardDraft}
-<<<<<<< HEAD
               className="rounded-md px-2.5 py-1 font-medium text-ink-secondary hover:text-accent"
-=======
-              className="rounded-md px-2.5 py-1 font-medium text-[#68707A] hover:text-[#111315]"
->>>>>>> 7865b27fe90f3c6f2dee93b3814b2e6bd43ce730
             >
               Discard
             </button>
@@ -456,7 +449,6 @@ export function StudioWorkspace({
         </div>
       )}
 
-<<<<<<< HEAD
       {/* Mode Switcher & Template Strip */}
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <div
@@ -542,91 +534,6 @@ export function StudioWorkspace({
         <div className="min-w-0 rounded-2xl border border-line bg-surface p-3 shadow-xs sm:p-5 xl:p-6">
           {/* Title & Metadata */}
           <div>
-=======
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start lg:gap-7 xl:grid-cols-[minmax(0,1fr)_396px] xl:gap-10 2xl:grid-cols-[minmax(0,1fr)_420px]">
-        {/* Main Editorial Writing & Script Sheet */}
-        <div className="min-w-0">
-          {/* Mode Switcher & Template Strip */}
-          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#DFE3E8] pb-5">
-            <div
-              role="tablist"
-              aria-label="Studio mode"
-              onKeyDown={(e) =>
-                handleTabListKeyDown(
-                  e,
-                  ['narrator', 'podcast'] as const,
-                  mode,
-                  (nextMode) => {
-                    onModeChange(nextMode);
-                    onClearError();
-                  }
-                )
-              }
-              className="grid w-full grid-cols-2 items-center gap-1 rounded-lg bg-[#E9ECEF] p-1 sm:flex sm:w-auto"
-            >
-              <button
-                id="studio-mode-tab-narrator"
-                type="button"
-                role="tab"
-                aria-selected={mode === 'narrator'}
-                aria-controls="studio-mode-panel-narrator"
-                tabIndex={mode === 'narrator' ? 0 : -1}
-                onClick={() => {
-                  onModeChange('narrator');
-                  onClearError();
-                }}
-                className={`min-h-[40px] whitespace-nowrap rounded-md px-3.5 py-2 text-xs font-semibold transition-all duration-150 sm:text-sm ${
-                  mode === 'narrator'
-                    ? 'bg-white text-[#111315] shadow-xs'
-                    : 'text-[#4A515A] hover:text-[#111315]'
-                }`}
-              >
-                Text to Speech
-              </button>
-              <button
-                id="studio-mode-tab-podcast"
-                type="button"
-                role="tab"
-                aria-selected={mode === 'podcast'}
-                aria-controls="studio-mode-panel-podcast"
-                tabIndex={mode === 'podcast' ? 0 : -1}
-                onClick={() => {
-                  onModeChange('podcast');
-                  onClearError();
-                }}
-                className={`min-h-[40px] whitespace-nowrap rounded-md px-3.5 py-2 text-xs font-semibold transition-all duration-150 sm:text-sm ${
-                  mode === 'podcast'
-                    ? 'bg-white text-[#111315] shadow-xs'
-                    : 'text-[#4A515A] hover:text-[#111315]'
-                }`}
-              >
-                Two-Host Dialogue
-              </button>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs sm:gap-x-3">
-              <span className="text-[#68707A]">Samples:</span>
-              {SAMPLE_TEMPLATES.map((tpl) => (
-                <button
-                  key={tpl.id}
-                  type="button"
-                  onClick={() => {
-                    onApplyTemplate(tpl, () => {
-                      if (mode === 'podcast') setSubTab('dialogue');
-                      onClearError();
-                    });
-                  }}
-                  className="inline-flex min-h-[40px] items-center whitespace-nowrap px-1 font-medium text-[#4A515A] underline-offset-4 transition-colors hover:text-[#C43A28] hover:underline sm:min-h-0 sm:px-0"
-                >
-                  {tpl.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Title & Metadata */}
-          <div className="mt-6">
->>>>>>> 7865b27fe90f3c6f2dee93b3814b2e6bd43ce730
             <label htmlFor="episode-title" className="sr-only">
               {mode === 'narrator' ? 'Speech title' : 'Episode title'}
             </label>
@@ -637,7 +544,6 @@ export function StudioWorkspace({
               onChange={(e) => onTitleChange(e.target.value.replace(/\n/g, ' '))}
               placeholder={
                 mode === 'narrator'
-<<<<<<< HEAD
                   ? 'Untitled speech'
                   : 'Untitled episode'
               }
@@ -647,25 +553,11 @@ export function StudioWorkspace({
             <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-secondary">
               <span className="inline-flex w-full items-center gap-1.5 font-medium min-[500px]:w-auto">
                 <AudioLines aria-hidden="true" className="size-4 text-accent" />
-=======
-                  ? 'Give this speech a title...'
-                  : 'Give this episode a title...'
-              }
-              className="font-display block w-full resize-none border-0 bg-transparent p-0 text-[clamp(1.65rem,3vw,2.35rem)] leading-[1.15] font-semibold tracking-tight text-[#111315] placeholder:text-[#9CA3AF] focus:outline-none sm:leading-[1.12]"
-            />
-
-            <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[#68707A]">
-              <span>
->>>>>>> 7865b27fe90f3c6f2dee93b3814b2e6bd43ce730
                 {mode === 'podcast'
                   ? 'Two-host dialogue'
                   : `${narrator.voice} · ${narrator.engine === 'expressive' ? 'Expressive' : 'Standard Fast'}`}
               </span>
-<<<<<<< HEAD
               <span aria-hidden="true" className="hidden min-[500px]:inline">·</span>
-=======
-              <span aria-hidden="true">·</span>
->>>>>>> 7865b27fe90f3c6f2dee93b3814b2e6bd43ce730
               <span className="font-mono tabular-nums">{activeWordCount} words</span>
               {mode === 'narrator' && (
                 <>
@@ -723,15 +615,9 @@ export function StudioWorkspace({
               id="studio-mode-panel-podcast"
               role="tabpanel"
               aria-labelledby="studio-mode-tab-podcast"
-<<<<<<< HEAD
               className="mt-5"
             >
               <div className="flex flex-wrap items-center justify-between gap-x-3 border-b border-line">
-=======
-              className="mt-7"
-            >
-              <div className="flex items-center justify-between gap-4 overflow-x-auto border-b border-[#DFE3E8]">
->>>>>>> 7865b27fe90f3c6f2dee93b3814b2e6bd43ce730
                 <div
                   role="tablist"
                   aria-label="Script view"
@@ -743,7 +629,6 @@ export function StudioWorkspace({
                       setSubTab
                     )
                   }
-<<<<<<< HEAD
                   className="flex w-full items-center justify-between gap-x-3 sm:w-auto sm:gap-x-6"
                 >
                   {(
@@ -751,15 +636,6 @@ export function StudioWorkspace({
                       { id: 'dialogue', label: 'Dialogue Script', short: 'Dialogue' },
                       { id: 'source', label: 'Article Source', short: 'Source' },
                       { id: 'raw', label: 'Raw Script', short: 'Raw' },
-=======
-                  className="flex items-center gap-5 sm:gap-7"
-                >
-                  {(
-                    [
-                      { id: 'dialogue', label: 'Dialogue Script' },
-                      { id: 'source', label: 'Article Source' },
-                      { id: 'raw', label: 'Raw Script' },
->>>>>>> 7865b27fe90f3c6f2dee93b3814b2e6bd43ce730
                     ] as const
                   ).map((tab) => {
                     const active = subTab === tab.id;
@@ -770,7 +646,6 @@ export function StudioWorkspace({
                         type="button"
                         role="tab"
                         aria-selected={active}
-<<<<<<< HEAD
                         aria-label={tab.label}
                         aria-controls={`podcast-panel-${tab.id}`}
                         tabIndex={active ? 0 : -1}
@@ -787,22 +662,6 @@ export function StudioWorkspace({
                           <span
                             aria-hidden="true"
                             className="absolute right-0 bottom-0 left-0 h-0.5 rounded-full bg-accent"
-=======
-                        aria-controls={`podcast-panel-${tab.id}`}
-                        tabIndex={active ? 0 : -1}
-                        onClick={() => setSubTab(tab.id)}
-                        className={`relative inline-flex min-h-[44px] items-center whitespace-nowrap pb-2 text-sm font-medium transition-colors sm:min-h-0 sm:pb-3 ${
-                          active
-                            ? 'text-[#111315]'
-                            : 'text-[#68707A] hover:text-[#111315]'
-                        }`}
-                      >
-                        {tab.label}
-                        {active && (
-                          <span
-                            aria-hidden="true"
-                            className="absolute right-0 bottom-0 left-0 h-[2px] bg-[#111315]"
->>>>>>> 7865b27fe90f3c6f2dee93b3814b2e6bd43ce730
                           />
                         )}
                       </button>
@@ -836,11 +695,7 @@ export function StudioWorkspace({
                   <button
                     type="button"
                     onClick={() => setDictionaryOpen(true)}
-<<<<<<< HEAD
                     className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 whitespace-nowrap text-xs font-semibold text-ink-secondary underline-offset-4 transition-colors hover:text-[#C43A28] hover:underline sm:min-h-0 sm:pb-3"
-=======
-                    className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 whitespace-nowrap text-xs font-medium text-[#4A515A] underline-offset-4 transition-colors hover:text-[#C43A28] hover:underline sm:min-h-0 sm:pb-3"
->>>>>>> 7865b27fe90f3c6f2dee93b3814b2e6bd43ce730
                   >
                     <BookOpen className="h-3.5 w-3.5" />
                     Dictionary{activeRuleCount > 0 ? ` (${activeRuleCount})` : ''}
@@ -973,11 +828,7 @@ export function StudioWorkspace({
                               handleTurnTextChange(turn.id, e.target.value);
                             }}
                             placeholder="Write spoken dialogue line..."
-<<<<<<< HEAD
                             className="-mx-1 block w-full resize-none rounded-md border border-transparent bg-transparent px-1 py-1 text-[15px] leading-[1.65] text-[#111315] placeholder:text-ink-muted transition-colors hover:border-[#E2E6EB] focus:border-[#CFD5DC] focus:bg-white focus:outline-none"
-=======
-                            className="-mx-1 block w-full resize-none rounded-md border border-transparent bg-transparent px-1 py-1 text-[15px] leading-[1.65] text-[#111315] placeholder:text-[#9CA3AF] transition-colors hover:border-[#E2E6EB] focus:border-[#CFD5DC] focus:bg-white focus:outline-none"
->>>>>>> 7865b27fe90f3c6f2dee93b3814b2e6bd43ce730
                           />
                         </div>
                       );
@@ -1044,11 +895,7 @@ export function StudioWorkspace({
                         <button
                           type="button"
                           onClick={() => onSourceTextChange(cleanArticleText(sourceText))}
-<<<<<<< HEAD
                           className="inline-flex min-h-[40px] items-center whitespace-nowrap text-xs font-semibold text-ink-secondary underline-offset-4 hover:text-[#111315] hover:underline sm:min-h-0"
-=======
-                          className="inline-flex min-h-[40px] items-center whitespace-nowrap text-xs font-medium text-[#4A515A] underline-offset-4 hover:text-[#111315] hover:underline sm:min-h-0"
->>>>>>> 7865b27fe90f3c6f2dee93b3814b2e6bd43ce730
                         >
                           Clean spacing
                         </button>
@@ -1060,11 +907,7 @@ export function StudioWorkspace({
                       value={sourceText}
                       onChange={(e) => onSourceTextChange(e.target.value)}
                       placeholder="Paste any article, newsletter, or rough notes here to adapt into a two-host conversation..."
-<<<<<<< HEAD
                       className="w-full resize-y rounded-xl border border-[#D4D9DF] bg-white p-4 text-[15px] leading-[1.7] text-[#111315] placeholder:text-ink-muted focus:border-[#C43A28] focus:outline-none"
-=======
-                      className="w-full resize-y rounded-xl border border-[#D4D9DF] bg-white p-4 text-[15px] leading-[1.7] text-[#111315] placeholder:text-[#9CA3AF] focus:border-[#C43A28] focus:outline-none"
->>>>>>> 7865b27fe90f3c6f2dee93b3814b2e6bd43ce730
                     />
                   </div>
 
@@ -1072,11 +915,7 @@ export function StudioWorkspace({
                     <div>
                       <label
                         htmlFor="script-tone"
-<<<<<<< HEAD
                         className="mb-1.5 block text-xs font-semibold text-ink-secondary"
-=======
-                        className="mb-1.5 block text-xs font-medium text-[#4A515A]"
->>>>>>> 7865b27fe90f3c6f2dee93b3814b2e6bd43ce730
                       >
                         Conversation tone
                       </label>
@@ -1100,11 +939,7 @@ export function StudioWorkspace({
                     <div>
                       <label
                         htmlFor="script-length"
-<<<<<<< HEAD
                         className="mb-1.5 block text-xs font-semibold text-ink-secondary"
-=======
-                        className="mb-1.5 block text-xs font-medium text-[#4A515A]"
->>>>>>> 7865b27fe90f3c6f2dee93b3814b2e6bd43ce730
                       >
                         Target episode length
                       </label>
@@ -1207,15 +1042,9 @@ export function StudioWorkspace({
               id="studio-mode-panel-narrator"
               role="tabpanel"
               aria-labelledby="studio-mode-tab-narrator"
-<<<<<<< HEAD
               className="mt-3 space-y-3 sm:mt-5 sm:space-y-4"
             >
               <div className="flex flex-col border-b border-line sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:pb-0">
-=======
-              className="mt-7 space-y-4"
-            >
-              <div className="flex flex-col gap-2 border-b border-[#DFE3E8] pb-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:pb-0">
->>>>>>> 7865b27fe90f3c6f2dee93b3814b2e6bd43ce730
                 <div
                   role="tablist"
                   aria-label="Speech editor view"
@@ -1237,28 +1066,17 @@ export function StudioWorkspace({
                     aria-controls="narrator-panel-write"
                     tabIndex={!showParagraphPreview ? 0 : -1}
                     onClick={() => setShowParagraphPreview(false)}
-<<<<<<< HEAD
                     className={`relative inline-flex min-h-[44px] items-center whitespace-nowrap pb-2 text-[13px] font-medium transition-colors sm:min-h-0 sm:pb-3 ${
                       !showParagraphPreview
                         ? 'font-semibold text-accent'
                         : 'text-ink-secondary hover:text-accent'
-=======
-                    className={`relative inline-flex min-h-[44px] items-center whitespace-nowrap pb-2 text-sm font-medium transition-colors sm:min-h-0 sm:pb-3 ${
-                      !showParagraphPreview
-                        ? 'text-[#111315]'
-                        : 'text-[#68707A] hover:text-[#111315]'
->>>>>>> 7865b27fe90f3c6f2dee93b3814b2e6bd43ce730
                     }`}
                   >
                     Write &amp; Paste
                     {!showParagraphPreview && (
                       <span
                         aria-hidden="true"
-<<<<<<< HEAD
                         className="absolute right-0 bottom-0 left-0 h-0.5 rounded-full bg-accent"
-=======
-                        className="absolute right-0 bottom-0 left-0 h-[2px] bg-[#111315]"
->>>>>>> 7865b27fe90f3c6f2dee93b3814b2e6bd43ce730
                       />
                     )}
                   </button>
@@ -1270,46 +1088,27 @@ export function StudioWorkspace({
                     aria-controls="narrator-panel-proof"
                     tabIndex={showParagraphPreview ? 0 : -1}
                     onClick={() => setShowParagraphPreview(true)}
-<<<<<<< HEAD
                     className={`relative inline-flex min-h-[44px] items-center whitespace-nowrap pb-2 text-[13px] font-medium transition-colors sm:min-h-0 sm:pb-3 ${
                       showParagraphPreview
                         ? 'font-semibold text-accent'
                         : 'text-ink-secondary hover:text-accent'
-=======
-                    className={`relative inline-flex min-h-[44px] items-center whitespace-nowrap pb-2 text-sm font-medium transition-colors sm:min-h-0 sm:pb-3 ${
-                      showParagraphPreview
-                        ? 'text-[#111315]'
-                        : 'text-[#68707A] hover:text-[#111315]'
->>>>>>> 7865b27fe90f3c6f2dee93b3814b2e6bd43ce730
                     }`}
                   >
                     Reading Proof ({paragraphs.length})
                     {showParagraphPreview && (
                       <span
                         aria-hidden="true"
-<<<<<<< HEAD
                         className="absolute right-0 bottom-0 left-0 h-0.5 rounded-full bg-accent"
-=======
-                        className="absolute right-0 bottom-0 left-0 h-[2px] bg-[#111315]"
->>>>>>> 7865b27fe90f3c6f2dee93b3814b2e6bd43ce730
                       />
                     )}
                   </button>
                 </div>
 
-<<<<<<< HEAD
                 <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 sm:gap-x-4 border-t border-line sm:border-t-0 sm:pt-0 sm:pb-3">
                   <button
                     type="button"
                     onClick={() => setImportOpen(true)}
                     className="inline-flex min-h-[40px] items-center gap-1.5 whitespace-nowrap text-xs font-semibold text-ink-secondary underline-offset-4 transition-colors hover:text-[#111315] hover:underline sm:min-h-0"
-=======
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-[#EAEDF0] pt-1.5 sm:border-t-0 sm:pt-0 sm:pb-3">
-                  <button
-                    type="button"
-                    onClick={() => setImportOpen(true)}
-                    className="inline-flex min-h-[40px] items-center gap-1.5 whitespace-nowrap text-xs font-medium text-[#4A515A] underline-offset-4 transition-colors hover:text-[#111315] hover:underline sm:min-h-0"
->>>>>>> 7865b27fe90f3c6f2dee93b3814b2e6bd43ce730
                   >
                     <FileUp className="h-3.5 w-3.5" />
                     Import
@@ -1317,11 +1116,7 @@ export function StudioWorkspace({
                   <button
                     type="button"
                     onClick={() => setChaptersOpen(true)}
-<<<<<<< HEAD
                     className="inline-flex min-h-[40px] items-center gap-1.5 whitespace-nowrap text-xs font-semibold text-ink-secondary underline-offset-4 transition-colors hover:text-[#111315] hover:underline sm:min-h-0"
-=======
-                    className="inline-flex min-h-[40px] items-center gap-1.5 whitespace-nowrap text-xs font-medium text-[#4A515A] underline-offset-4 transition-colors hover:text-[#111315] hover:underline sm:min-h-0"
->>>>>>> 7865b27fe90f3c6f2dee93b3814b2e6bd43ce730
                   >
                     <Layers className="h-3.5 w-3.5" />
                     Chapters{chapters.length > 0 ? ` (${chapters.length})` : ''}
@@ -1329,11 +1124,7 @@ export function StudioWorkspace({
                   <button
                     type="button"
                     onClick={() => setDictionaryOpen(true)}
-<<<<<<< HEAD
                     className="inline-flex min-h-[40px] items-center gap-1.5 whitespace-nowrap text-xs font-semibold text-ink-secondary underline-offset-4 transition-colors hover:text-[#C43A28] hover:underline sm:min-h-0"
-=======
-                    className="inline-flex min-h-[40px] items-center gap-1.5 whitespace-nowrap text-xs font-medium text-[#4A515A] underline-offset-4 transition-colors hover:text-[#C43A28] hover:underline sm:min-h-0"
->>>>>>> 7865b27fe90f3c6f2dee93b3814b2e6bd43ce730
                   >
                     <BookOpen className="h-3.5 w-3.5" />
                     Dictionary{activeRuleCount > 0 ? ` (${activeRuleCount})` : ''}
@@ -1346,15 +1137,9 @@ export function StudioWorkspace({
                   id="narrator-panel-write"
                   role="tabpanel"
                   aria-labelledby="narrator-tab-write"
-<<<<<<< HEAD
                   className="overflow-hidden rounded-xl border border-line bg-surface transition-colors focus-within:border-accent"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-1 border-b border-line bg-canvas px-1 py-1.5 min-[380px]:px-3">
-=======
-                  className="overflow-hidden rounded-xl border border-[#D4D9DF] bg-white transition-colors focus-within:border-[#C43A28]"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EAEDF0] bg-[#FAFBFD] px-3 py-1.5">
->>>>>>> 7865b27fe90f3c6f2dee93b3814b2e6bd43ce730
                     <div className="inline-flex items-center gap-0.5">
                       <button
                         type="button"
@@ -1377,34 +1162,20 @@ export function StudioWorkspace({
                         <Redo2 className="h-3.5 w-3.5" />
                       </button>
                     </div>
-<<<<<<< HEAD
                     <div className="flex items-center gap-x-2 min-[380px]:gap-x-4">
                       <button
                         type="button"
                         aria-label="Transcribe audio"
-=======
-                    <div className="flex items-center gap-x-4">
-                      <button
-                        type="button"
->>>>>>> 7865b27fe90f3c6f2dee93b3814b2e6bd43ce730
                         onClick={() => setTranscribeOpen(true)}
                         className="inline-flex min-h-[34px] items-center gap-1.5 whitespace-nowrap text-xs font-medium text-[#C43A28] underline-offset-4 hover:underline sm:min-h-0"
                       >
                         <Upload className="h-3.5 w-3.5" />
-<<<<<<< HEAD
                         <span>Transcribe<span className="hidden min-[380px]:inline"> audio</span></span>
-=======
-                        Transcribe audio
->>>>>>> 7865b27fe90f3c6f2dee93b3814b2e6bd43ce730
                       </button>
                       <button
                         type="button"
                         onClick={() => onSourceTextChange(cleanArticleText(sourceText))}
-<<<<<<< HEAD
                         className="inline-flex min-h-[34px] items-center whitespace-nowrap text-xs font-semibold text-ink-secondary underline-offset-4 hover:text-[#111315] hover:underline sm:min-h-0"
-=======
-                        className="inline-flex min-h-[34px] items-center whitespace-nowrap text-xs font-medium text-[#4A515A] underline-offset-4 hover:text-[#111315] hover:underline sm:min-h-0"
->>>>>>> 7865b27fe90f3c6f2dee93b3814b2e6bd43ce730
                       >
                         Clean spacing
                       </button>
@@ -1431,19 +1202,11 @@ export function StudioWorkspace({
                       ttsCursorRef.current = e.currentTarget.selectionStart;
                       onSourceTextChange(e.target.value);
                     }}
-<<<<<<< HEAD
                     placeholder="Type or paste your script here, or choose a sample above."
                     className="block w-full h-[clamp(15rem,36dvh,26rem)] resize-y border-0 bg-transparent p-3 text-base leading-[1.75] text-ink placeholder:text-ink-muted sm:p-5 focus:outline-none"
                   />
 
                   <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#EAEDF0] bg-canvas px-4 py-2.5">
-=======
-                    placeholder="Type or paste any script, article, voiceover line, or essay here to generate natural speech..."
-                    className="block w-full resize-y border-0 bg-transparent p-5 text-[16px] leading-[1.75] text-[#111315] placeholder:text-[#9CA3AF] focus:outline-none"
-                  />
-
-                  <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#EAEDF0] bg-[#FAFBFD] px-4 py-2.5">
->>>>>>> 7865b27fe90f3c6f2dee93b3814b2e6bd43ce730
                     <div className="flex flex-wrap items-center gap-1.5">
                       <span className="mr-1 text-[11px] font-medium text-[#68707A]">
                         Insert cue:
@@ -1585,11 +1348,7 @@ export function StudioWorkspace({
                                 disabled={!canPatchAudio}
                                 onClick={() => onRegenerateSection(idx)}
                                 aria-label={`Re-render paragraph ${idx + 1}`}
-<<<<<<< HEAD
                                 className="mt-1 inline-flex items-center gap-1 rounded-md border border-[#DFE3E8] bg-canvas px-2 py-0.5 text-[11px] font-medium text-[#4A515A] transition-colors hover:border-[#C43A28] hover:text-[#C43A28] disabled:opacity-40"
-=======
-                                className="mt-1 inline-flex items-center gap-1 rounded-md border border-[#DFE3E8] bg-[#FAFBFD] px-2 py-0.5 text-[11px] font-medium text-[#4A515A] transition-colors hover:border-[#C43A28] hover:text-[#C43A28] disabled:opacity-40"
->>>>>>> 7865b27fe90f3c6f2dee93b3814b2e6bd43ce730
                               >
                                 {isPatchingThis ? (
                                   <Loader2 className="h-3 w-3 animate-spin" />
@@ -1611,7 +1370,6 @@ export function StudioWorkspace({
         </div>
 
         {/* Right Casting & Generation Rail */}
-<<<<<<< HEAD
         <aside className="min-w-0 space-y-4 lg:sticky lg:top-24">
           <div className="overflow-hidden rounded-2xl border border-line bg-surface shadow-xs">
             {/* Editorial studio header photo */}
@@ -1628,25 +1386,6 @@ export function StudioWorkspace({
               <h2 className="relative flex size-full items-center bg-linear-to-r from-ink/90 via-ink/65 to-transparent px-5 font-display text-[22px] font-semibold tracking-tight text-white">
                 {mode === 'podcast' ? 'Host settings' : 'Voice settings'}
               </h2>
-=======
-        <aside className="space-y-4 lg:sticky lg:top-20">
-          <div className="overflow-hidden rounded-2xl border border-[#DFE3E8] bg-white">
-            {/* Editorial studio header photo */}
-            <div className="relative aspect-[21/5] w-full overflow-hidden bg-[#EAECEF]">
-              {!coverFailed ? (
-                <img
-                  src={STUDIO_COVER_URL}
-                  alt="Broadcast microphone beside printed articles on a studio desk"
-                  referrerPolicy="no-referrer"
-                  onError={() => setCoverFailed(true)}
-                  className="h-full w-full object-cover object-center"
-                />
-              ) : (
-                <div className="flex h-full w-full items-center justify-center bg-[#1F242A] text-white/70">
-                  <Mic className="h-8 w-8" />
-                </div>
-              )}
->>>>>>> 7865b27fe90f3c6f2dee93b3814b2e6bd43ce730
             </div>
 
             <div className="p-4">
@@ -1682,11 +1421,7 @@ export function StudioWorkspace({
                   {/* Voice quick-picker + inline preview */}
                   <div>
                     <div className="mb-1.5 flex items-center justify-between gap-2">
-<<<<<<< HEAD
                       <span className="text-xs font-semibold text-ink-secondary">
-=======
-                      <span className="text-xs font-medium text-[#4A515A]">
->>>>>>> 7865b27fe90f3c6f2dee93b3814b2e6bd43ce730
                         Voice
                       </span>
                       <button
@@ -1720,11 +1455,7 @@ export function StudioWorkspace({
                     <div
                       role="group"
                       aria-label="Select voice"
-<<<<<<< HEAD
                       className="grid grid-cols-3 gap-1 rounded-lg bg-surface-muted p-1 min-[420px]:grid-cols-5"
-=======
-                      className="grid grid-cols-3 gap-1 rounded-lg bg-[#EAECEF] p-1 min-[420px]:grid-cols-5"
->>>>>>> 7865b27fe90f3c6f2dee93b3814b2e6bd43ce730
                     >
                       {VOICE_PROFILES.map((voice) => {
                         const active = narrator.voice === voice.id;
@@ -1738,13 +1469,8 @@ export function StudioWorkspace({
                             }
                             className={`min-h-[38px] whitespace-nowrap rounded-md px-1 py-1.5 text-[11px] font-semibold transition-colors sm:text-xs ${
                               active
-<<<<<<< HEAD
                                 ? 'bg-white text-accent shadow-xs ring-1 ring-line'
                                 : 'text-ink-secondary hover:text-accent'
-=======
-                                ? 'bg-white text-[#111315] shadow-xs'
-                                : 'text-[#4A515A] hover:text-[#111315]'
->>>>>>> 7865b27fe90f3c6f2dee93b3814b2e6bd43ce730
                             }`}
                           >
                             {voice.name}
@@ -1760,21 +1486,13 @@ export function StudioWorkspace({
 
                   {/* Speech engine */}
                   <div>
-<<<<<<< HEAD
                     <span className="mb-1.5 block text-xs font-semibold text-ink-secondary">
-=======
-                    <span className="mb-1.5 block text-xs font-medium text-[#4A515A]">
->>>>>>> 7865b27fe90f3c6f2dee93b3814b2e6bd43ce730
                       Model
                     </span>
                     <div
                       role="group"
                       aria-label="Speech model"
-<<<<<<< HEAD
                       className="grid grid-cols-2 gap-1 rounded-lg bg-surface-muted p-1"
-=======
-                      className="grid grid-cols-2 gap-1 rounded-lg bg-[#EAECEF] p-1"
->>>>>>> 7865b27fe90f3c6f2dee93b3814b2e6bd43ce730
                     >
                       {(
                         [
@@ -1791,13 +1509,8 @@ export function StudioWorkspace({
                           }
                           className={`min-h-[38px] whitespace-nowrap rounded-md px-2.5 py-2 text-xs font-semibold transition-colors ${
                             narrator.engine === opt.id
-<<<<<<< HEAD
                               ? 'bg-white text-accent shadow-xs ring-1 ring-line'
                               : 'text-ink-secondary hover:text-accent'
-=======
-                              ? 'bg-white text-[#111315] shadow-xs'
-                              : 'text-[#4A515A] hover:text-[#111315]'
->>>>>>> 7865b27fe90f3c6f2dee93b3814b2e6bd43ce730
                           }`}
                         >
                           {opt.label}
@@ -1810,11 +1523,7 @@ export function StudioWorkspace({
                     <div className="min-w-0">
                       <label
                         htmlFor="narrator-language"
-<<<<<<< HEAD
                         className="mb-1.5 block text-xs font-semibold text-ink-secondary"
-=======
-                        className="mb-1.5 block text-xs font-medium text-[#4A515A]"
->>>>>>> 7865b27fe90f3c6f2dee93b3814b2e6bd43ce730
                       >
                         Language
                       </label>
@@ -1840,11 +1549,7 @@ export function StudioWorkspace({
                     <div className="min-w-0">
                       <label
                         htmlFor="narrator-style-preset"
-<<<<<<< HEAD
                         className="mb-1.5 block text-xs font-semibold text-ink-secondary"
-=======
-                        className="mb-1.5 block text-xs font-medium text-[#4A515A]"
->>>>>>> 7865b27fe90f3c6f2dee93b3814b2e6bd43ce730
                       >
                         Style preset
                       </label>
@@ -1868,11 +1573,7 @@ export function StudioWorkspace({
                   <div>
                     <label
                       htmlFor="narrator-style-prompt"
-<<<<<<< HEAD
                       className="mb-1.5 block text-xs font-semibold text-ink-secondary"
-=======
-                      className="mb-1.5 block text-xs font-medium text-[#4A515A]"
->>>>>>> 7865b27fe90f3c6f2dee93b3814b2e6bd43ce730
                     >
                       Delivery direction
                     </label>
@@ -1924,10 +1625,7 @@ export function StudioWorkspace({
                   onClick={onGenerateAudio}
                   className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg bg-[#C43A28] px-4 py-2.5 text-sm font-semibold text-white transition-colors duration-150 hover:bg-[#A82E1E] disabled:cursor-not-allowed disabled:opacity-60"
                 >
-<<<<<<< HEAD
                   {!isGenerating && <AudioLines aria-hidden="true" className="size-4" />}
-=======
->>>>>>> 7865b27fe90f3c6f2dee93b3814b2e6bd43ce730
                   {isGenerating && !isPreviewingVoice ? (
                     <>
                       <Loader2 className="h-4 w-4 animate-spin" />
