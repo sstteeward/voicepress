@@ -1,0 +1,99 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Fraunces", Georgia, serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-canvas: #F6F7F8;
+  --color-surface: #FFFFFF;
+  --color-surface-muted: #EEF0F3;
+  --color-line: #DFE3E8;
+  --color-ink: #111315;
+  --color-ink-secondary: #4A515A;
+  --color-ink-muted: #68707A;
+  --color-accent: #C43A28;
+  --color-accent-hover: #A82E1E;
+  --color-host-a: #C43A28;
+  --color-host-b: #244F7A;
+}
+
+@layer base {
+  html:has(.install-guide[open]) {
+    overflow: hidden;
+  }
+
+  html {
+    font-family: var(--font-sans);
+    background-color: var(--color-canvas);
+    color: var(--color-ink);
+  }
+
+  button,
+  [role="button"],
+  a,
+  select {
+    cursor: pointer;
+  }
+
+  *:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* The canvas draws the playhead. Keep the native slider's travel aligned with it. */
+.player-seek::-webkit-slider-thumb {
+  appearance: none;
+  width: 2px;
+  height: 100%;
+}
+
+.player-seek::-moz-range-thumb {
+  width: 2px;
+  border: 0;
+}
+
+/* In short windows the visible footer can leave too little room above the player. */
+.player-popover {
+  position: fixed;
+  bottom: calc(4rem + env(safe-area-inset-bottom, 0px));
+  max-height: calc(100dvh - 5rem - env(safe-area-inset-bottom, 0px));
+}
+
+@media (min-width: 40rem) and (min-height: 40rem) {
+  .player-backdrop {
+    display: none;
+  }
+
+  .player-popover {
+    position: absolute;
+    right: 0;
+    bottom: calc(100% + 0.5rem);
+    max-height: calc(100dvh - 18rem);
+  }
+}
+
+@media (min-width: 64rem) and (min-height: 40rem) {
+  .player-popover {
+    max-height: calc(100dvh - 11rem);
+  }
+}
