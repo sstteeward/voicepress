@@ -27,7 +27,7 @@ export function saveNarratorPresets(presets: NarratorPreset[]): void {
   try {
     window.localStorage.setItem(NARRATOR_PRESETS_KEY, JSON.stringify(presets));
   } catch {
-    // Ignore storage quota errors
+    window.dispatchEvent(new CustomEvent('vp-message',{detail:'Storage full. Changes may not persist.'}));
   }
 }
 
@@ -44,7 +44,7 @@ export function loadCastProfiles(): CastProfile[] {
             typeof item.id === 'string' &&
             typeof item.name === 'string' &&
             Array.isArray(item.hosts) &&
-            item.hosts.length === 2
+            item.hosts.length >= 2
         )
       : [];
   } catch {
@@ -57,7 +57,7 @@ export function saveCastProfiles(profiles: CastProfile[]): void {
   try {
     window.localStorage.setItem(CAST_PROFILES_KEY, JSON.stringify(profiles));
   } catch {
-    // Ignore storage quota errors
+    window.dispatchEvent(new CustomEvent('vp-message',{detail:'Storage full. Changes may not persist.'}));
   }
 }
 
@@ -81,7 +81,7 @@ export function saveAutosaveDraft(draft: AutosaveDraft): void {
   try {
     window.localStorage.setItem(AUTOSAVE_KEY, JSON.stringify(draft));
   } catch {
-    // Ignore storage quota errors
+    window.dispatchEvent(new CustomEvent('vp-message',{detail:'Storage full. Changes may not persist.'}));
   }
 }
 

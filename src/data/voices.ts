@@ -140,6 +140,9 @@ export const VOCAL_CUES = [
 ];
 
 export const LANGUAGE_OPTIONS = [
+  { code: 'auto', label: 'Auto detect' },
+  { code: 'fil', label: 'Filipino / Tagalog' },
+  { code: 'taglish', label: 'Taglish' },
   { code: 'en-US', label: 'English (US)' },
   { code: 'en-GB', label: 'English (UK)' },
   { code: 'es-ES', label: 'Spanish (ES)' },
@@ -161,7 +164,7 @@ export const SCRIPT_LENGTH_OPTIONS: Array<{ id: ScriptLength; label: string; tur
   { id: 'full', label: 'Full (~4 min)', turnsHint: '14–16 turns' },
 ];
 
-export const DEFAULT_HOSTS: [HostConfig, HostConfig] = [
+export const DEFAULT_HOSTS: HostConfig[] = [
   {
     role: 'A',
     name: 'Maya',

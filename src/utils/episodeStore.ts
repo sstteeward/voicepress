@@ -22,12 +22,15 @@ export function loadEpisodes(): EpisodeRecord[] {
   }
 }
 
-export function saveEpisodes(episodes: EpisodeRecord[]): void {
-  if (!isBrowser()) return;
+export function saveEpisodes(episodes: EpisodeRecord[]): boolean {
+  if (!isBrowser()) return false;
   try {
+    const prior=window.localStorage.getItem(METADATA_KEY);
+    if(prior!==null&&!Array.isArray(JSON.parse(prior)))throw Error('Unreadable project list');
     window.localStorage.setItem(METADATA_KEY, JSON.stringify(episodes));
+    return true;
   } catch {
-    // Ignore storage quota errors gracefully
+    window.dispatchEvent(new CustomEvent('vp-message',{detail:'Project not saved. Free browser storage and retry.'}));return false;
   }
 }
 
@@ -116,4 +119,14 @@ export async function deleteEpisodeAudio(id: string): Promise<void> {
       resolve();
     }
   });
+}
+
+export async function assetKeys():Promise<string[]>{
+ const db=await openAudioDb();
+ if(!db)throw Error('Audio storage is unavailable.');
+ try{return await new Promise<string[]>((resolve,reject)=>{
+   const request=db.transaction(STORE_NAME).objectStore(STORE_NAME).getAllKeys();
+   request.onsuccess=()=>resolve(request.result.map(String));
+   request.onerror=()=>reject(request.error);
+ })}finally{db.close()}
 }

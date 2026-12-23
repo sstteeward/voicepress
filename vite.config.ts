@@ -24,7 +24,7 @@ export default defineConfig(() => {
           name: 'Voicepress — Text to Speech & Dialogue Studio',
           short_name: 'Voicepress',
           description:
-            'Convert text, articles, and scripts into natural studio speech with custom voices and styles—plus a built-in two-host dialogue studio.',
+            'Convert text, articles, and scripts into natural studio speech with custom voices and styles—plus a built-in multi-speaker dialogue studio.',
           theme_color: '#111315',
           background_color: '#F6F7F8',
           display: 'standalone',
@@ -61,9 +61,9 @@ export default defineConfig(() => {
               icons: [{src: '/pwa-192x192.png', sizes: '192x192'}],
             },
             {
-              name: 'Two-Host Dialogue',
+              name: 'Dialogue',
               short_name: 'Dialogue',
-              description: 'Open the Two-Host Dialogue studio',
+              description: 'Open the Dialogue studio',
               url: '/dialogue',
               icons: [{src: '/pwa-192x192.png', sizes: '192x192'}],
             },
@@ -80,7 +80,7 @@ export default defineConfig(() => {
           clientsClaim: true,
           skipWaiting: true,
           cleanupOutdatedCaches: true,
-          globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
+          globPatterns: ['**/*.{js,mjs,css,html,ico,png,svg,woff,woff2}'],
           navigateFallback: '/index.html',
           navigateFallbackDenylist: [
             /^\/api\//,

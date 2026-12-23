@@ -39,7 +39,7 @@ export function saveTakes(takes: AudioTakeRecord[]): void {
   try {
     window.localStorage.setItem(TAKES_METADATA_KEY, JSON.stringify(takes));
   } catch {
-    // Ignore storage quota errors gracefully
+    window.dispatchEvent(new CustomEvent('vp-message',{detail:'Storage full. Changes may not persist.'}));
   }
 }
 

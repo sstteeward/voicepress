@@ -8,6 +8,7 @@ export interface ImportedDocument {
 }
 
 export const SUPPORTED_IMPORT_EXTENSIONS = [
+  '.pdf',
   '.txt',
   '.md',
   '.markdown',

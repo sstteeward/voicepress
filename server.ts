@@ -5,11 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { GoogleGenAI } from '@google/genai';
 import { formatGeminiErrorResponse, withRetry } from './src/utils/retryUtils.ts';
-import {
-  buildRobotsTxt,
-  buildSitemapXml,
-  normalizeBaseUrl,
-} from './src/utils/sitemapUtils.ts';
+import { buildRobotsTxt, buildSitemapXml, normalizeBaseUrl } from './src/utils/sitemapUtils.ts';
 import {
   MAX_PAUSE_SEGMENTS,
   convertPausesForDialogue,
@@ -27,7 +23,17 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const ALLOWED_VOICES = new Set(['Puck', 'Charon', 'Kore', 'Fenrir', 'Zephyr']);
-const ALLOWED_LANGUAGES = new Set(['en-US', 'en-GB', 'es-ES', 'fr-FR', 'de-DE', 'ja-JP']);
+const ALLOWED_LANGUAGES = new Set([
+  'auto',
+  'fil',
+  'taglish',
+  'en-US',
+  'en-GB',
+  'es-ES',
+  'fr-FR',
+  'de-DE',
+  'ja-JP',
+]);
 
 dotenv.config({ path: ['.env.local', '.env'], quiet: true });
 const apiKey = (process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY)?.trim();
@@ -36,11 +42,13 @@ if (!apiKey) {
 }
 
 function createClient(apiVersion?: string) {
-  return apiKey ? new GoogleGenAI({
-    apiKey,
-    apiVersion,
-    httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
-  }) : null;
+  return apiKey
+    ? new GoogleGenAI({
+        apiKey,
+        apiVersion,
+        httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+      })
+    : null;
 }
 
 const ai = createClient();
@@ -49,7 +57,7 @@ const audioAi = createClient('v1beta');
 
 function formatGeminiError(
   err: unknown,
-  context: 'script' | 'audio' | 'transcribe' = 'audio'
+  context: 'script' | 'audio' | 'transcribe' = 'audio',
 ): { status: number; message: string } {
   return formatGeminiErrorResponse(err, Boolean(apiKey), context);
 }
@@ -78,6 +86,38 @@ function getLengthDirective(length: string): string {
   }
 }
 
+async function metered<T>(
+  res: express.Response,
+  operation: () => Promise<T>,
+  options: Parameters<typeof withRetry>[1],
+) {
+  const totals = (res.locals.meter ??= { attempts: 0, input: 0, output: 0, measured: false });
+  return withRetry(async () => {
+    if (res.destroyed) throw Error('Cancelled');
+    totals.attempts++;
+    try {
+      const result = await operation();
+      const usage = (
+        result as {
+          usage?: { total_input_tokens?: number; total_output_tokens?: number; total_tokens?: number };
+        }
+      ).usage;
+      if (usage) {
+        const input = usage.total_input_tokens ?? 0;
+        totals.input += input;
+        totals.output +=
+          usage.total_tokens != null
+            ? Math.max(0, usage.total_tokens - input)
+            : (usage.total_output_tokens ?? 0);
+        totals.measured = true;
+      }
+      return result;
+    } finally {
+      if (!res.headersSent) res.setHeader('X-Voicepress-Usage', JSON.stringify(totals));
+    }
+  }, options);
+}
+
 async function startServer() {
   const app = express();
   app.use(express.json({ limit: '22mb' }));
@@ -86,9 +126,14 @@ async function startServer() {
     if (process.env.APP_URL && process.env.APP_URL.trim()) {
       return normalizeBaseUrl(process.env.APP_URL);
     }
-    const forwardedProto = String(req.headers['x-forwarded-proto'] ?? '').split(',')[0].trim();
-    const proto = forwardedProto === 'https' || forwardedProto === 'http' ? forwardedProto : req.protocol;
-    const forwardedHost = String(req.headers['x-forwarded-host'] ?? '').split(',')[0].trim();
+    const forwardedProto = String(req.headers['x-forwarded-proto'] ?? '')
+      .split(',')[0]
+      .trim();
+    const proto =
+      forwardedProto === 'https' || forwardedProto === 'http' ? forwardedProto : req.protocol;
+    const forwardedHost = String(req.headers['x-forwarded-host'] ?? '')
+      .split(',')[0]
+      .trim();
     const host = forwardedHost || req.get('host') || 'localhost:3000';
     return normalizeBaseUrl(`${proto}://${host}`);
   };
@@ -111,6 +156,82 @@ async function startServer() {
       .send(robots);
   });
 
+  app.post('/api/write', async (req, res) => {
+    const { action, text, language, style, format, cast } = req.body ?? {};
+    if (!ai) {
+      res.status(503).json({ error: 'A Gemini key is required for AI writing.' });
+      return;
+    }
+    if (
+      ![
+        'Generate from topic',
+        'Correct grammar and spelling',
+        'Rewrite',
+        'Summarize',
+        'Translate',
+        'Suggest emotion and pauses',
+      ].includes(action) ||
+      typeof text !== 'string' ||
+      !text.trim() ||
+      text.length > 20000
+    ) {
+      res.status(400).json({ error: 'Choose a writing tool and enter up to 20,000 characters.' });
+      return;
+    }
+    try {
+      const response = await metered(
+        res,
+        () =>
+          ai.interactions.create({
+            model: 'gemini-helium',
+            store: false,
+            system_instruction:
+              'Edit spoken scripts. Follow the requested action. Preserve facts and speaker labels. For dialogue return one line per turn starting with the exact speaker label and colon. For suggestions insert sparse [pause 1s] markers and suggest a narrator emotion. Otherwise omit emotion. Return only the requested script in text.',
+            input: JSON.stringify({
+              action,
+              text,
+              language: String(language).slice(0, 60),
+              style: String(style).slice(0, 500),
+              format: String(format).slice(0, 60),
+              cast: Array.isArray(cast) ? cast.slice(0, 12).map((h) => String(h).slice(0, 32)) : [],
+            }),
+            response_format: {
+              type: 'text',
+              mime_type: 'application/json',
+              schema: {
+                type: 'object',
+                properties: {
+                  text: { type: 'string' },
+                  emotion: {
+                    type: 'string',
+                    enum: [
+                      'Neutral',
+                      'Happy',
+                      'Sad',
+                      'Angry',
+                      'Excited',
+                      'Serious',
+                      'Whisper',
+                      'Dramatic',
+                      'Storytelling',
+                    ],
+                  },
+                },
+                required: ['text'],
+              },
+            },
+          }),
+        { maxRetries: 1 },
+      );
+      const data = JSON.parse(response.output_text || '{}');
+      if (typeof data.text !== 'string' || !data.text.trim()) throw Error('Empty suggestion');
+      res.json({ text: data.text, emotion: data.emotion });
+    } catch (err) {
+      const formatted = formatGeminiError(err, 'script');
+      res.status(formatted.status).json({ error: formatted.message });
+    }
+  });
+
   app.post('/api/script', async (req, res) => {
     if (!ai) {
       const { status, message } = formatGeminiError('Missing API key');
@@ -121,40 +242,67 @@ async function startServer() {
       const body = req.body ?? {};
       const articleText = typeof body.articleText === 'string' ? body.articleText.trim() : '';
       if (!articleText) {
-        res.status(400).json({ error: 'Paste an article or source notes before converting to a script.' });
+        res
+          .status(400)
+          .json({ error: 'Paste an article or source notes before converting to a script.' });
         return;
       }
       if (articleText.length > 20000) {
-        res.status(400).json({ error: 'Source text is too long. Please keep it under 20,000 characters.' });
+        res
+          .status(400)
+          .json({ error: 'Source text is too long. Please keep it under 20,000 characters.' });
         return;
       }
 
-      const hostAName = typeof body.hostAName === 'string' && body.hostAName.trim() ? body.hostAName.trim().slice(0, 32) : 'Maya';
-      const hostBName = typeof body.hostBName === 'string' && body.hostBName.trim() ? body.hostBName.trim().slice(0, 32) : 'Devon';
-      const hostAStyle = typeof body.hostAStyle === 'string' ? body.hostAStyle.trim().slice(0, 200) : 'Warm, articulate lead host';
-      const hostBStyle = typeof body.hostBStyle === 'string' ? body.hostBStyle.trim().slice(0, 200) : 'Curious co-host';
+      const hostAName =
+        typeof body.hostAName === 'string' && body.hostAName.trim()
+          ? body.hostAName.trim().slice(0, 32)
+          : 'Maya';
+      const hostBName =
+        typeof body.hostBName === 'string' && body.hostBName.trim()
+          ? body.hostBName.trim().slice(0, 32)
+          : 'Devon';
+      const hostAStyle =
+        typeof body.hostAStyle === 'string'
+          ? body.hostAStyle.trim().slice(0, 200)
+          : 'Warm, articulate lead host';
+      const hostBStyle =
+        typeof body.hostBStyle === 'string' ? body.hostBStyle.trim().slice(0, 200) : 'Curious co-host';
       const tone = typeof body.tone === 'string' ? body.tone : 'conversational';
       const length = typeof body.length === 'string' ? body.length : 'medium';
       const includeCues = Boolean(body.includeCues);
 
+      const cast = Array.isArray(body.cast)
+        ? body.cast
+            .slice(0, 12)
+            .map((h: { role: string; name: string; style: string }) => ({
+              role: String(h?.role),
+              name: String(h?.name).slice(0, 32),
+              style: String(h?.style).slice(0, 260),
+            }))
+            .filter((h: { role: string }) => /^[A-L]$/.test(h.role))
+        : [];
+      const roles: string[] = cast.length >= 2 ? cast.map((h: { role: string }) => h.role) : ['A', 'B'];
       const cueInstruction = includeCues
         ? 'Sparingly weave natural Gemini TTS vocal cues directly into dialogue when fitting: <breath>, <laugh>, <gasp>, and subtle backchannel tokens like |yeah| or |mhm| (at most 1 cue every couple of turns so it sounds human, never theatrical).'
         : 'Do not include any bracketed tags or pipe backchannel tokens; write clean spoken prose only.';
 
-      const interaction = await withRetry(
+      const interaction = await metered(
+        res,
         () =>
           ai.interactions.create({
             model: 'gemini-helium',
             store: false,
             system_instruction:
-              'You are an experienced public-radio script producer. Adapt pasted source articles into natural, spoken two-host dialogue scripts without inventing false statistics or adding stage directions outside allowed cues.',
+              'You are an experienced public-radio script producer. Adapt pasted source articles into natural, spoken dialogue scripts without inventing false statistics or adding stage directions outside allowed cues.',
             input: [
               `Host A: ${hostAName} (style: ${hostAStyle})`,
               `Host B: ${hostBName} (style: ${hostBStyle})`,
               `Tone: ${getToneDirective(tone)}`,
               `Length: ${getLengthDirective(length)}`,
               cueInstruction,
-              'Return a crisp episode title and an ordered array of turns alternating naturally between speaker "A" and speaker "B". Do not prefix turn text with speaker names.',
+              'Return an episode title and turns using all listed speakers. Do not prefix text with speaker names. Cast: ' +
+                JSON.stringify(cast),
               '',
               'SOURCE ARTICLE:',
               articleText,
@@ -171,8 +319,11 @@ async function startServer() {
                     items: {
                       type: 'object',
                       properties: {
-                        speaker: { type: 'string', enum: ['A', 'B'] },
-                        text: { type: 'string', description: 'Spoken dialogue line without speaker label prefix.' },
+                        speaker: { type: 'string', enum: roles },
+                        text: {
+                          type: 'string',
+                          description: 'Spoken dialogue line without speaker label prefix.',
+                        },
                       },
                       required: ['speaker', 'text'],
                     },
@@ -182,7 +333,7 @@ async function startServer() {
               },
             },
           }),
-        { maxRetries: 2, baseDelayMs: 650 }
+        { maxRetries: 2, baseDelayMs: 650 },
       );
 
       const rawJson = interaction.output_text?.trim() || '{}';
@@ -195,18 +346,23 @@ async function startServer() {
         ? parsed.turns
             .filter((t) => typeof t?.text === 'string' && t.text.trim().length > 0)
             .map((t) => ({
-              speaker: t.speaker === 'B' ? ('B' as const) : ('A' as const),
+              speaker: t.speaker && roles.includes(t.speaker) ? t.speaker : 'A',
               text: String(t.text).trim(),
             }))
         : [];
 
       if (turns.length === 0) {
-        res.status(502).json({ error: 'The script model returned an empty dialogue. Please try again.' });
+        res
+          .status(502)
+          .json({ error: 'The script model returned an empty dialogue. Please try again.' });
         return;
       }
 
       res.json({
-        title: typeof parsed.title === 'string' && parsed.title.trim() ? parsed.title.trim() : 'Untitled Episode',
+        title:
+          typeof parsed.title === 'string' && parsed.title.trim()
+            ? parsed.title.trim()
+            : 'Untitled Episode',
         turns,
       });
     } catch (err) {
@@ -231,7 +387,9 @@ async function startServer() {
         return;
       }
       if (rawTurns.length > 40) {
-        res.status(400).json({ error: 'Please keep scripts to 40 dialogue turns or fewer per audio render.' });
+        res
+          .status(400)
+          .json({ error: 'Please keep scripts to 40 dialogue turns or fewer per audio render.' });
         return;
       }
 
@@ -271,43 +429,53 @@ async function startServer() {
         .filter((t: { text: string }) => t.text.length > 0);
 
       if (validTurns.length === 0) {
-        res.status(400).json({ error: 'All dialogue turns are empty. Add spoken text to generate audio.' });
+        res
+          .status(400)
+          .json({ error: 'All dialogue turns are empty. Add spoken text to generate audio.' });
         return;
       }
 
       const totalChars = validTurns.reduce((sum: number, t: { text: string }) => sum + t.text.length, 0);
       if (totalChars > 12000) {
-        res.status(400).json({ error: 'Dialogue script exceeds 12,000 characters. Trim a few turns and try again.' });
+        res
+          .status(400)
+          .json({ error: 'Dialogue script exceeds 12,000 characters. Trim a few turns and try again.' });
         return;
       }
 
       let dialoguePauseTotal = 0;
-      const preparedTurns = validTurns.map((turn: { speaker: 'A' | 'B'; text: string }) => {
-        const converted = convertPausesForDialogue(turn.text);
-        dialoguePauseTotal += converted.totalPauseSeconds;
-        return {
-          speaker: turn.speaker,
-          text: converted.text,
-        };
-      }).filter((t: { text: string }) => t.text.length > 0);
+      const preparedTurns = validTurns
+        .map((turn: { speaker: 'A' | 'B'; text: string }) => {
+          const converted = convertPausesForDialogue(turn.text);
+          dialoguePauseTotal += converted.totalPauseSeconds;
+          return {
+            speaker: turn.speaker,
+            text: converted.text,
+          };
+        })
+        .filter((t: { text: string }) => t.text.length > 0);
 
       if (preparedTurns.length === 0) {
-        res.status(400).json({ error: 'All dialogue turns contain only pauses. Add spoken text to generate audio.' });
+        res
+          .status(400)
+          .json({ error: 'All dialogue turns contain only pauses. Add spoken text to generate audio.' });
         return;
       }
 
-      const pauseStyleHint = dialoguePauseTotal > 0 ? ' Honor ellipses as deliberate spoken pauses.' : '';
+      const pauseStyleHint =
+        dialoguePauseTotal > 0 ? ' Honor ellipses as deliberate spoken pauses.' : '';
 
-      const interaction = await withRetry(
+      const interaction = await metered(
+        res,
         () =>
           audioAi.interactions.create({
             model: 'gemini-3.8-flash-tts',
-            input: preparedTurns.map((turn: { speaker: 'A' | 'B'; text: string }) => {
+            input: [{ type: 'user_input', content: preparedTurns.map((turn: { speaker: 'A' | 'B'; text: string }) => {
               const speakerName = turn.speaker === 'A' ? hostAName : hostBName;
               const style = `${turn.speaker === 'A' ? hostAStyle : hostBStyle}${pauseStyleHint}`.trim();
               return {
                 type: 'text',
-                text: `${speakerName}: ${turn.text}`,
+                text: turn.text,
                 annotations: [
                   {
                     type: 'speech_metadata',
@@ -316,7 +484,7 @@ async function startServer() {
                   },
                 ],
               };
-            }),
+            }) }],
             response_format: { type: 'audio' },
             generation_config: {
               speech_config: {
@@ -328,7 +496,7 @@ async function startServer() {
             },
             store: false,
           }),
-        { maxRetries: 1, baseDelayMs: 650 }
+        { maxRetries: 1, baseDelayMs: 650 },
       );
 
       const audio = interaction.output_audio;
@@ -362,7 +530,9 @@ async function startServer() {
         return;
       }
       if (text.length > 12000) {
-        res.status(400).json({ error: 'Article text exceeds 12,000 characters. Shorten the excerpt and try again.' });
+        res
+          .status(400)
+          .json({ error: 'Article text exceeds 12,000 characters. Shorten the excerpt and try again.' });
         return;
       }
 
@@ -370,17 +540,16 @@ async function startServer() {
       const language = ALLOWED_LANGUAGES.has(body.language) ? body.language : 'en-US';
       const stylePrompt =
         typeof body.stylePrompt === 'string' ? body.stylePrompt.trim().slice(0, 260) : '';
-      const model =
-        body.engine === 'expressive'
-          ? 'gemini-3.8-flash-tts'
-          : 'gemini-3.8-flash-lite-tts';
+      const model = body.engine === 'expressive' ? 'gemini-3.8-flash-tts' : 'gemini-3.8-flash-lite-tts';
 
       const segments = splitTextByPauses(text);
       const textSegments = segments.filter((s) => s.type === 'text');
       const hasPauses = segments.some((s) => s.type === 'pause');
 
       if (textSegments.length === 0) {
-        res.status(400).json({ error: 'Add spoken text alongside your pause markers before generating speech.' });
+        res
+          .status(400)
+          .json({ error: 'Add spoken text alongside your pause markers before generating speech.' });
         return;
       }
 
@@ -392,11 +561,12 @@ async function startServer() {
       }
 
       const synthesizeSegment = async (segmentText: string) =>
-        withRetry(
+        metered(
+          res,
           () =>
             audioAi.interactions.create({
               model,
-              input: [
+              input: [{ type: 'user_input', content: [
                 {
                   type: 'text',
                   text: segmentText,
@@ -411,19 +581,19 @@ async function startServer() {
                       }
                     : {}),
                 },
-              ],
+              ] }],
               response_format: { type: 'audio' },
               generation_config: {
                 speech_config: [
                   {
-                    language,
+                    ...(['auto', 'fil', 'taglish'].includes(language) ? {} : { language }),
                     voice,
                   },
                 ],
               },
               store: false,
             }),
-          { maxRetries: 1, baseDelayMs: 650 }
+          { maxRetries: 1, baseDelayMs: 650 },
         );
 
       // Fast single-pass path when no custom pauses exist
@@ -443,11 +613,8 @@ async function startServer() {
       }
 
       // Multi-segment path: synthesize each spoken span and splice exact PCM silence
-      const timeline: Array<
-        { type: 'wav'; bytes: Uint8Array } | { type: 'silence'; seconds: number }
-      > = [];
-      let firstAudioBase64 = '';
-      let firstMimeType = 'audio/wav';
+      const timeline: Array<{ type: 'wav'; bytes: Uint8Array } | { type: 'silence'; seconds: number }> =
+        [];
 
       for (const seg of segments) {
         if (seg.type === 'pause') {
@@ -456,15 +623,17 @@ async function startServer() {
           const interaction = await synthesizeSegment(seg.text);
           const audio = interaction.output_audio;
           if (!audio?.data) {
-            res.status(502).json({ error: 'Gemini TTS did not return audio data for a segment. Please try again.' });
+            res
+              .status(502)
+              .json({ error: 'Gemini TTS did not return audio data for a segment. Please try again.' });
             return;
           }
-          if (!firstAudioBase64) {
-            firstAudioBase64 = audio.data;
-            firstMimeType = audio.mime_type || 'audio/wav';
-          }
+
           const rawBuf = Buffer.from(audio.data, 'base64');
-          timeline.push({ type: 'wav', bytes: new Uint8Array(rawBuf.buffer, rawBuf.byteOffset, rawBuf.byteLength) });
+          timeline.push({
+            type: 'wav',
+            bytes: new Uint8Array(rawBuf.buffer, rawBuf.byteOffset, rawBuf.byteLength),
+          });
         }
       }
 
@@ -483,11 +652,7 @@ async function startServer() {
       const fallbackInteraction = await synthesizeSegment(fallback.text || text);
       const fallbackAudio = fallbackInteraction.output_audio;
       if (!fallbackAudio?.data) {
-        res.json({
-          audioBase64: firstAudioBase64,
-          mimeType: firstMimeType,
-          model,
-        });
+        res.status(502).json({ error: 'Incomplete recording. Retry the failed render.' });
         return;
       }
       res.json({
@@ -525,7 +690,8 @@ async function startServer() {
     try {
       const body = req.body ?? {};
       const rawBase64 = typeof body.audioBase64 === 'string' ? body.audioBase64.trim() : '';
-      const rawMime = typeof body.mimeType === 'string' ? body.mimeType.split(';')[0].trim().toLowerCase() : '';
+      const rawMime =
+        typeof body.mimeType === 'string' ? body.mimeType.split(';')[0].trim().toLowerCase() : '';
 
       if (!rawBase64) {
         res.status(400).json({ error: 'Upload or record an audio clip before transcribing.' });
@@ -547,7 +713,8 @@ async function startServer() {
         return;
       }
 
-      const interaction = await withRetry(
+      const interaction = await metered(
+        res,
         () =>
           audioAi.interactions.create({
             model: 'gemini-3.5-transcribe',
@@ -564,7 +731,7 @@ async function startServer() {
             ],
             store: false,
           }),
-        { maxRetries: 1, baseDelayMs: 650 }
+        { maxRetries: 1, baseDelayMs: 650 },
       );
 
       const transcript = (interaction.output_text ?? '').trim();
@@ -636,11 +803,7 @@ async function startServer() {
       }
 
       const contentType = (response.headers.get('content-type') || '').toLowerCase();
-      if (
-        contentType &&
-        !contentType.includes('text/') &&
-        !contentType.includes('application/xhtml')
-      ) {
+      if (contentType && !contentType.includes('text/') && !contentType.includes('application/xhtml')) {
         res.status(400).json({ error: 'Only web pages and plain text URLs can be imported.' });
         return;
       }
@@ -657,12 +820,13 @@ async function startServer() {
         contentType.includes('text/markdown') || currentUrl.pathname.endsWith('.md')
           ? extractFromMarkdown(rawText, fallbackTitle)
           : contentType.includes('text/plain')
-          ? { title: fallbackTitle, text: normalizeImportedText(rawText) }
-          : extractArticleFromHtml(rawText, fallbackTitle);
+            ? { title: fallbackTitle, text: normalizeImportedText(rawText) }
+            : extractArticleFromHtml(rawText, fallbackTitle);
 
       if (!extracted.text || extracted.text.length < 10) {
         res.status(422).json({
-          error: 'Could not extract readable text from that page. Try pasting or uploading the file directly.',
+          error:
+            'Could not extract readable text from that page. Try pasting or uploading the file directly.',
         });
         return;
       }
@@ -677,8 +841,8 @@ async function startServer() {
         err instanceof Error && err.name === 'AbortError'
           ? 'Timed out while loading that URL. Please try again.'
           : err instanceof Error
-          ? err.message
-          : 'Could not import that URL.';
+            ? err.message
+            : 'Could not import that URL.';
       res.status(400).json({ error: msg });
     }
   });
@@ -713,7 +877,7 @@ async function startServer() {
         }
         const patched = result.code.replace(
           /const transport = normalizeModuleRunnerTransport\(\(\(\) => \{[\s\S]*?\}\)\(\)\);/,
-          'const transport = { async connect() {}, async disconnect() {}, async send() {} };'
+          'const transport = { async connect() {}, async disconnect() {}, async send() {} };',
         );
         res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
         res.setHeader('Cache-Control', 'no-cache');

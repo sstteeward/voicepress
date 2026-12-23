@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState,useEffect,useRef } from 'react';
 import {
   Check,
   Copy,
@@ -58,6 +58,12 @@ export function ChaptersDrawer({
 }: ChaptersDrawerProps) {
   const [copiedMarkers, setCopiedMarkers] = useState(false);
 
+  const ref=useRef<HTMLDialogElement>(null);
+  useEffect(()=>{
+    const element=ref.current;
+    if(open)element?.showModal();
+    return()=>element?.close();
+  },[open]);
   if (!open) return null;
 
   const markers = buildChapterMarkers(chapters, gapSeconds);
@@ -109,11 +115,11 @@ export function ChaptersDrawer({
   };
 
   return (
-    <div
+    <dialog ref={ref} onCancel={onClose}
       role="dialog"
       aria-modal="true"
       aria-label="Chapters and batch queue"
-      className="fixed inset-0 z-50 flex justify-end bg-black/35 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex h-dvh max-h-none w-full max-w-none justify-end bg-transparent text-ink backdrop:bg-black/35"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -281,7 +287,7 @@ export function ChaptersDrawer({
                       value={chapter.text}
                       disabled={isQueueRunning}
                       onChange={(e) =>
-                        updateChapter(chapter.id, { text: e.target.value })
+                        updateChapter(chapter.id, { text: e.target.value,status:'idle',error:undefined,durationSeconds:undefined })
                       }
                       className="mt-2 w-full resize-y rounded-lg border border-[#EAEDF0] bg-[#FAFBFD] px-2.5 py-2 text-xs leading-relaxed text-[#4A515A] focus:border-[#C43A28] focus:bg-white focus:outline-none"
                     />
@@ -354,16 +360,16 @@ export function ChaptersDrawer({
           ) : (
             <button
               type="button"
-              disabled={chapters.length === 0}
+              disabled={!chapters.some(c=>c.text.trim()&&!chapterAudioReadyIds.has(c.id))}
               onClick={onStartQueue}
               className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-[#C43A28] px-4 text-xs font-semibold text-white hover:bg-[#A82E1E] disabled:opacity-40"
             >
               <Play className="h-3.5 w-3.5 fill-current" />
-              Generate All
+              {doneCount>0&&doneCount<chapters.length?'Resume queue':'Generate All'}
             </button>
           )}
         </div>
       </div>
-    </div>
+    </dialog>
   );
 }

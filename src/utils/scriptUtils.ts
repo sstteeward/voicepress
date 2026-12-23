@@ -48,18 +48,16 @@ export function createTurnId(): string {
 
 export function formatTurnsToRawScript(
   turns: DialogueTurn[],
-  hosts: [HostConfig, HostConfig]
+  hosts: HostConfig[]
 ): string {
-  const nameA = hosts[0].name.trim() || 'Host A';
-  const nameB = hosts[1].name.trim() || 'Host B';
   return turns
-    .map((turn) => `${turn.speaker === 'A' ? nameA : nameB}: ${turn.text.trim()}`)
+    .map((turn) => `${hosts.find(h => h.role === turn.speaker)?.name.trim() || 'Host ' + turn.speaker}: ${turn.text.trim()}`)
     .join('\n\n');
 }
 
 export function parseRawScript(
   raw: string,
-  hosts: [HostConfig, HostConfig]
+  hosts: HostConfig[]
 ): DialogueTurn[] {
   const lines = raw
     .replace(/\r\n/g, '\n')
@@ -76,7 +74,7 @@ export function parseRawScript(
   let lastSpeaker: SpeakerRole = 'A';
 
   for (const line of lines) {
-    const match = line.match(/^([^:]{1,28}):\s*(.+)$/);
+    const match = line.match(/^([^:]{1,32}):\s*(.+)$/);
     if (match) {
       const label = match[1].trim().toLowerCase();
       const spoken = match[2].trim();
@@ -86,7 +84,7 @@ export function parseRawScript(
       } else if (label === nameB || label === 'host b' || label === 'b' || label === 'speaker 2') {
         speaker = 'B';
       } else {
-        speaker = lastSpeaker === 'A' ? 'B' : 'A';
+        speaker = hosts.find(h => [h.name, h.role, 'Host ' + h.role].some(x => x.toLowerCase() === label))?.role ?? (lastSpeaker === 'A' ? 'B' : 'A');
       }
       lastSpeaker = speaker;
       turns.push({ id: createTurnId(), speaker, text: spoken });
@@ -189,8 +187,9 @@ export function createDraftSnapshot(draft: {
   title: string;
   sourceText: string;
   turns: DialogueTurn[];
-  hosts: [HostConfig, HostConfig];
+  hosts: HostConfig[];
   narrator: {
+    emotion?: string; speed?: number; pitch?: number;
     voice: string;
     language: string;
     engine: string;
@@ -202,19 +201,7 @@ export function createDraftSnapshot(draft: {
     title: draft.title,
     sourceText: draft.sourceText,
     turns: draft.turns.map((t) => ({ speaker: t.speaker, text: t.text })),
-    hosts: draft.hosts.map((h) => ({
-      role: h.role,
-      name: h.name,
-      voice: h.voice,
-      stylePresetId: h.stylePresetId,
-      stylePrompt: h.stylePrompt,
-    })),
-    narrator: {
-      voice: draft.narrator.voice,
-      language: draft.narrator.language,
-      engine: draft.narrator.engine,
-      stylePresetId: draft.narrator.stylePresetId,
-      stylePrompt: draft.narrator.stylePrompt,
-    },
+    hosts: draft.hosts,
+    narrator: draft.narrator,
   });
 }

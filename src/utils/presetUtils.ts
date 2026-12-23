@@ -20,7 +20,7 @@ export function createNarratorPreset(
   return {
     id: makeId('np'),
     name: name.trim().slice(0, 48) || `${narrator.voice} preset`,
-    voice: narrator.voice,
+    ...narrator,
     engine: narrator.engine,
     language: narrator.language,
     stylePresetId: narrator.stylePresetId,
@@ -48,7 +48,7 @@ export function removeNarratorPreset(
 
 export function createCastProfile(
   name: string,
-  hosts: [HostConfig, HostConfig],
+  hosts: HostConfig[],
   scriptTone: ScriptTone,
   scriptLength: ScriptLength,
   includeCues: boolean
@@ -56,10 +56,7 @@ export function createCastProfile(
   return {
     id: makeId('cp'),
     name: name.trim().slice(0, 48) || `${hosts[0].name} & ${hosts[1].name}`,
-    hosts: [
-      { ...hosts[0] },
-      { ...hosts[1] },
-    ],
+    hosts: hosts.map(h => ({ ...h })),
     scriptTone,
     scriptLength,
     includeCues,

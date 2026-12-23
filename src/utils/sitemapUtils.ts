@@ -29,7 +29,7 @@ export const SITEMAP_ROUTES: readonly SitemapRoute[] = [
     title: 'Text to Speech Studio',
     pageTitle: 'Voicepress — Text to Speech & Dialogue Studio',
     description:
-      'Convert text, articles, and scripts into natural studio speech with custom voices and styles—plus a built-in two-host dialogue studio.',
+      'Convert text, articles, and scripts into natural studio speech with custom voices and styles—plus a built-in multi-speaker dialogue studio.',
     changefreq: 'weekly',
     priority: '1.0',
     group: 'Studio',
@@ -39,10 +39,10 @@ export const SITEMAP_ROUTES: readonly SitemapRoute[] = [
     path: '/dialogue',
     view: 'studio',
     mode: 'podcast',
-    title: 'Two-Host Dialogue Studio',
-    pageTitle: 'Two-Host Dialogue Studio — Voicepress',
+    title: 'Dialogue Studio',
+    pageTitle: 'Dialogue Studio — Voicepress',
     description:
-      'Turn pasted articles into alternating two-host scripts and generate expressive multi-speaker WAV dialogue.',
+      'Turn pasted articles into alternating dialogue scripts and generate expressive multi-speaker WAV dialogue.',
     changefreq: 'weekly',
     priority: '0.9',
     group: 'Studio',
@@ -66,7 +66,7 @@ export const SITEMAP_ROUTES: readonly SitemapRoute[] = [
     title: 'Saved Audio',
     pageTitle: 'Saved Audio — Voicepress',
     description:
-      'Search, play, reopen, and download your saved text-to-speech scripts and two-host dialogue recordings.',
+      'Search, play, reopen, and download your saved text-to-speech scripts and multi-speaker dialogue recordings.',
     changefreq: 'weekly',
     priority: '0.7',
     group: 'Library',

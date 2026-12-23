@@ -272,7 +272,7 @@ export function buildNarrationCaptions(
  */
 export function buildDialogueCaptions(
   turns: DialogueTurn[],
-  hosts: [HostConfig, HostConfig],
+  hosts: HostConfig[],
   totalDurationSeconds: number
 ): CaptionCue[] {
   const validTurns = turns.filter((t) => cleanTextForCaptions(t.text).length > 0);
@@ -280,8 +280,6 @@ export function buildDialogueCaptions(
     return [];
   }
 
-  const nameA = hosts[0]?.name.trim() || 'Host A';
-  const nameB = hosts[1]?.name.trim() || 'Host B';
 
   const weights = validTurns.map((t) => Math.max(8, cleanTextForCaptions(t.text).length));
   const totalWeight = weights.reduce((sum, w) => sum + w, 0);
@@ -295,7 +293,7 @@ export function buildDialogueCaptions(
     const turnEnd = idx === validTurns.length - 1 ? totalDurationSeconds : cursor + share;
     cursor = turnEnd;
 
-    const speakerLabel = `${turn.speaker === 'A' ? nameA : nameB}: `;
+    const speakerLabel = `${hosts.find(h => h.role === turn.speaker)?.name.trim() || 'Host ' + turn.speaker}: `;
     items.push(...buildTimedCuesForTextSpan(turn.text, turnStart, turnEnd, speakerLabel));
   });
 
@@ -361,4 +359,12 @@ export function formatFileSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+export function clipCaptions(clips:import('./production').Clip[],hosts?:HostConfig[]):CaptionCue[]{
+ return clips.flatMap(c=>{
+   if(c.gap||!c.text.trim())return [];
+   const name=hosts?.find(h=>h.role===c.role)?.name;
+   return buildTimedCuesForTextSpan(c.text,c.start,c.end,name?name+': ':'');
+ }).map((cue,i)=>({...cue,index:i+1}));
 }

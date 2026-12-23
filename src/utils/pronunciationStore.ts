@@ -33,6 +33,6 @@ export function savePronunciationRules(rules: PronunciationRule[]): void {
   try {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(rules));
   } catch {
-    // Ignore storage quota errors gracefully
+    window.dispatchEvent(new CustomEvent('vp-message',{detail:'Storage full. Changes may not persist.'}));
   }
 }

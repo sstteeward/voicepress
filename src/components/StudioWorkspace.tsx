@@ -1,3 +1,4 @@
+import {DeliveryFields} from './DeliveryFields';
 import { useEffect, useRef, useState } from 'react';
 import {
   ArrowDown,
@@ -85,6 +86,7 @@ import { handleTabListKeyDown } from '../utils/tabKeyboard';
 
 interface StudioWorkspaceProps {
   mode: StudioMode;
+  tools: React.ReactNode;
   onModeChange: (mode: StudioMode) => void;
   title: string;
   onTitleChange: (title: string) => void;
@@ -92,8 +94,8 @@ interface StudioWorkspaceProps {
   onSourceTextChange: (text: string) => void;
   turns: DialogueTurn[];
   onTurnsChange: (turns: DialogueTurn[]) => void;
-  hosts: [HostConfig, HostConfig];
-  onHostsChange: (hosts: [HostConfig, HostConfig]) => void;
+  hosts: HostConfig[];
+  onHostsChange: (hosts: HostConfig[]) => void;
   narrator: NarratorConfig;
   onNarratorChange: (narrator: NarratorConfig) => void;
   scriptTone: ScriptTone;
@@ -111,7 +113,7 @@ interface StudioWorkspaceProps {
     voice: GeminiVoice,
     sampleLine: string,
     style: string,
-    language?: string
+    language?: string, delivery?: import("../types/studio").Delivery
   ) => Promise<void>;
   isPreviewingVoice: boolean;
   errorMessage: string | null;
@@ -166,7 +168,7 @@ interface StudioWorkspaceProps {
 
 export function StudioWorkspace({
   mode,
-  onModeChange,
+  onModeChange,tools,
   title,
   onTitleChange,
   sourceText,
@@ -288,14 +290,6 @@ export function StudioWorkspace({
     onTurnsChange(turns.map((t) => (t.id === id ? { ...t, text } : t)));
   };
 
-  const handleToggleSpeaker = (id: string) => {
-    onTurnsChange(
-      turns.map((t) =>
-        t.id === id ? { ...t, speaker: t.speaker === 'A' ? 'B' : 'A' } : t
-      )
-    );
-  };
-
   const handleMoveTurn = (index: number, delta: -1 | 1) => {
     const target = index + delta;
     if (target < 0 || target >= turns.length) return;
@@ -315,7 +309,7 @@ export function StudioWorkspace({
 
   const handleAddTurn = () => {
     const nextSpeaker =
-      turns.length > 0 && turns[turns.length - 1].speaker === 'A' ? 'B' : 'A';
+      hosts[(hosts.findIndex(h=>h.role===turns.at(-1)?.speaker)+1)%hosts.length].role;
     const nextTurn: DialogueTurn = {
       id: createTurnId(),
       speaker: nextSpeaker,
@@ -408,13 +402,13 @@ export function StudioWorkspace({
   const ttsCharRatio = Math.min(1, ttsCharCount / TTS_MAX_CHARS);
   const ttsCues = VOCAL_CUES.filter((cue) => cue.token.startsWith('<'));
 
-  const hostNameFor = (role: 'A' | 'B') =>
-    role === 'A' ? hosts[0].name.trim() || 'Host A' : hosts[1].name.trim() || 'Host B';
-
-  const canPatchAudio = Boolean(activeAudio && activeAudio.wavBlob.size > 44 && !isGenerating && !patchingKey);
+  const hostNameFor=(role:string)=>hosts.find(h=>h.role===role)?.name || 'Host '+role;
+  const example=(language?:string)=>language==='fil'?'Sa isang maliit na bayan, may kuwentong hindi makalimutan.':language==='taglish'?'Akala ko ordinary Monday lang, pero may surprise pala.':selectedVoiceProfile.sampleLine;
+  const canPatchAudio = Boolean(activeAudio?.episodeId && activeAudio.mode===mode && activeAudio.wavBlob.size > 44 && !isGenerating && !patchingKey);
 
   return (
     <main className="mx-auto w-full max-w-[1280px] px-4 pt-5 pb-8 sm:px-6 sm:pt-6 lg:px-8 2xl:max-w-[1440px]">
+      <h1 className="sr-only">Voicepress Studio</h1>
       {recoverableDraft && (
         <div
           role="status"
@@ -505,7 +499,7 @@ export function StudioWorkspace({
             }`}
           >
             <MessagesSquare aria-hidden="true" className="hidden size-4 min-[360px]:block" />
-            Two-Host Dialogue
+            Dialogue
           </button>
         </div>
 
@@ -529,9 +523,10 @@ export function StudioWorkspace({
         </div>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start lg:gap-6 xl:grid-cols-[minmax(0,1fr)_396px] xl:gap-7 2xl:grid-cols-[minmax(0,1fr)_420px]">
+      <div className="studio-grid grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start lg:gap-6 xl:grid-cols-[minmax(0,1fr)_396px] xl:gap-7 2xl:grid-cols-[minmax(0,1fr)_420px]">
         {/* Main Editorial Writing & Script Sheet */}
         <div className="min-w-0 rounded-2xl border border-line bg-surface p-3 shadow-xs sm:p-5 xl:p-6">
+          {tools}
           {/* Title & Metadata */}
           <div>
             <label htmlFor="episode-title" className="sr-only">
@@ -554,7 +549,7 @@ export function StudioWorkspace({
               <span className="inline-flex w-full items-center gap-1.5 font-medium min-[500px]:w-auto">
                 <AudioLines aria-hidden="true" className="size-4 text-accent" />
                 {mode === 'podcast'
-                  ? 'Two-host dialogue'
+                  ? hosts.length+' speakers'
                   : `${narrator.voice} · ${narrator.engine === 'expressive' ? 'Expressive' : 'Standard Fast'}`}
               </span>
               <span aria-hidden="true" className="hidden min-[500px]:inline">·</span>
@@ -723,23 +718,16 @@ export function StudioWorkspace({
                             isSpeaking ? 'bg-[#FDF4F2] px-3 -mx-3' : ''
                           }`}
                         >
-                          <div className="mb-2 flex items-center justify-between gap-3">
-                            <div className="flex items-center gap-2.5">
-                              <button
-                                type="button"
-                                onClick={() => handleToggleSpeaker(turn.id)}
-                                title="Click to switch speaker"
-                                className={`inline-flex min-h-[40px] items-center text-xs font-semibold transition-opacity hover:opacity-75 sm:min-h-0 ${
-                                  isA ? 'text-[#C43A28]' : 'text-[#244F7A]'
-                                }`}
-                              >
-                                {hostNameFor(turn.speaker)}
-                              </button>
-                              <span aria-hidden="true" className="text-xs text-[#C0C6CE]">
+                          <div className="mb-2 flex flex-wrap items-center justify-between gap-x-2">
+                            <div className="flex items-center gap-1 sm:gap-2.5">
+                              <select aria-label={'Speaker for line '+(index+1)} value={turn.speaker} className="max-w-24 truncate bg-transparent text-xs font-semibold text-accent" onChange={e=>onTurnsChange(turns.map(t=>t.id===turn.id?{...t,speaker:e.target.value}:t))}>
+                                {hosts.map(h=><option key={h.role} value={h.role}>{hostNameFor(h.role)}</option>)}
+                              </select>
+                              <span aria-hidden="true" className="hidden text-xs text-[#C0C6CE] min-[420px]:inline">
                                 ·
                               </span>
-                              <span className="text-xs text-[#68707A]">
-                                {isA ? hosts[0].voice : hosts[1].voice}
+                              <span className="hidden text-xs text-[#68707A] min-[420px]:inline">
+                                {hosts.find(h=>h.role===turn.speaker)?.voice}
                               </span>
                               {timing && (
                                 <>
@@ -763,7 +751,7 @@ export function StudioWorkspace({
                                   type="button"
                                   disabled={!canPatchAudio}
                                   title="Re-render only this line and splice into audio"
-                                  aria-label={`Re-render turn ${index + 1}`}
+                                  aria-label={`Patch turn ${index + 1}`}
                                   onClick={() => onRegenerateTurn(turn.id)}
                                   className="inline-flex h-10 items-center gap-1 rounded-md px-2 text-[11px] font-medium text-[#4A515A] hover:bg-[#FDF2F0] hover:text-[#C43A28] disabled:opacity-40 sm:h-8"
                                 >
@@ -906,7 +894,7 @@ export function StudioWorkspace({
                       rows={11}
                       value={sourceText}
                       onChange={(e) => onSourceTextChange(e.target.value)}
-                      placeholder="Paste any article, newsletter, or rough notes here to adapt into a two-host conversation..."
+                      placeholder="Paste any article, newsletter, or rough notes here to adapt into a conversation..."
                       className="w-full resize-y rounded-xl border border-[#D4D9DF] bg-white p-4 text-[15px] leading-[1.7] text-[#111315] placeholder:text-ink-muted focus:border-[#C43A28] focus:outline-none"
                     />
                   </div>
@@ -1347,7 +1335,7 @@ export function StudioWorkspace({
                                 type="button"
                                 disabled={!canPatchAudio}
                                 onClick={() => onRegenerateSection(idx)}
-                                aria-label={`Re-render paragraph ${idx + 1}`}
+                                aria-label={`Re-render section ${idx + 1}`}
                                 className="mt-1 inline-flex items-center gap-1 rounded-md border border-[#DFE3E8] bg-canvas px-2 py-0.5 text-[11px] font-medium text-[#4A515A] transition-colors hover:border-[#C43A28] hover:text-[#C43A28] disabled:opacity-40"
                               >
                                 {isPatchingThis ? (
@@ -1392,16 +1380,15 @@ export function StudioWorkspace({
               {mode === 'podcast' ? (
                 <div className="space-y-3">
                   <div className="divide-y divide-[#E6E9ED]">
-                    <HostCard
-                      host={hosts[0]}
-                      label="Host A"
-                      onChange={(updated) => onHostsChange([updated, hosts[1]])}
-                    />
-                    <HostCard
-                      host={hosts[1]}
-                      label="Host B"
-                      onChange={(updated) => onHostsChange([hosts[0], updated])}
-                    />
+                    {hosts.map((host,i)=><div key={host.role} className="py-2">
+                      <HostCard host={host} label={'Host '+host.role} onChange={updated=>onHostsChange(hosts.map(h=>h.role===host.role?updated:h))}/>
+                      <div className="vp flex gap-2"><button disabled={isGenerating} onClick={()=>onPreviewVoice(host.voice,example(host.language),host.stylePrompt,host.language??'auto',host)}>Preview</button>
+                      {i>1 && <button disabled={turns.some(t=>t.speaker===host.role)} title="Reassign this speaker’s lines before removing" onClick={()=>onHostsChange(hosts.filter(h=>h!==host))}>Remove speaker</button>}</div>
+                    </div>)}
+                    <div className="vp pt-3"><button disabled={hosts.length>=12} onClick={()=>{
+                      const role=[...'ABCDEFGHIJKL'].find(r=>!hosts.some(h=>h.role===r))!;
+                      onHostsChange([...hosts,{...hosts[0],role,name:'Host '+role,avatarUrl:'',voice:VOICE_PROFILES[hosts.length%VOICE_PROFILES.length].id}])
+                    }}>+ Add speaker</button></div>
                   </div>
                   <PresetBar
                     label="Saved cast profiles"
@@ -1409,7 +1396,7 @@ export function StudioWorkspace({
                     presets={castProfiles.map((p) => ({
                       id: p.id,
                       name: p.name,
-                      meta: `${p.hosts[0].name} (${p.hosts[0].voice}) & ${p.hosts[1].name} (${p.hosts[1].voice})`,
+                      meta: p.hosts.map(h=>h.name+' ('+h.voice+')').join(' & '),
                     }))}
                     onApply={onApplyCastProfile}
                     onSave={onSaveCastProfile}
@@ -1430,10 +1417,10 @@ export function StudioWorkspace({
                         onClick={() =>
                           onPreviewVoice(
                             selectedVoiceProfile.id,
-                            selectedVoiceProfile.sampleLine,
+                            example(narrator.language),
                             narrator.stylePrompt.trim() ||
                               selectedVoiceProfile.recommendedStyle,
-                            narrator.language
+                            narrator.language, narrator
                           )
                         }
                         className="inline-flex min-h-[36px] items-center gap-1 whitespace-nowrap rounded-md px-2 text-xs font-medium text-[#C43A28] transition-colors hover:bg-[#FDF2F0] disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-0 sm:py-1"
@@ -1594,6 +1581,7 @@ export function StudioWorkspace({
                     />
                   </div>
 
+                  <DeliveryFields value={narrator} change={onNarratorChange}/>
                   <PresetBar
                     label="Saved voice presets"
                     placeholder="e.g. Late-Night Read"

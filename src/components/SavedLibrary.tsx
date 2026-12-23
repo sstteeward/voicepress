@@ -1,11 +1,29 @@
+import { Sheet } from './Sheet';
+import { useRef } from 'react';
+import { Star, FolderOpen } from 'lucide-react';
+import { report, notify } from '../utils/production';
 import { useMemo, useState } from 'react';
-import { AudioLines, Bookmark, FileText, LayoutGrid, MessagesSquare, Mic, Play, Search, SearchX, Trash2 } from 'lucide-react';
+import {
+  AudioLines,
+  Bookmark,
+  FileText,
+  LayoutGrid,
+  MessagesSquare,
+  Mic,
+  Play,
+  Search,
+  SearchX,
+  Trash2,
+} from 'lucide-react';
 import type { EpisodeRecord, StudioMode } from '../types/studio';
 import { ConfirmDialog } from './ConfirmDialog';
 import { formatTimecode } from '../utils/scriptUtils';
 import { ExportMenu, type ExportFormat } from './ExportMenu';
 
 interface SavedLibraryProps {
+  change: (p: EpisodeRecord) => void;
+  backup: (p?: EpisodeRecord) => Promise<void>;
+  restore: (input: EpisodeRecord | File) => Promise<void>;
   episodes: EpisodeRecord[];
   onOpenEpisode: (episode: EpisodeRecord) => void;
   onPlayEpisode: (episode: EpisodeRecord) => void;
@@ -40,29 +58,56 @@ function LibraryArtwork() {
 
 export function SavedLibrary({
   episodes,
+  change,
+  backup,
+  restore,
   onOpenEpisode,
   onPlayEpisode,
   onExportEpisode,
   onDeleteEpisode,
   onGoToStudio,
 }: SavedLibraryProps) {
+  const [editing, edit] = useState<EpisodeRecord | null>(null),
+    [filter, choose] = useState(''),
+    [busy, wait] = useState(false);
+  const picker = useRef<HTMLInputElement>(null);
+  async function run(task: () => Promise<void>) {
+    wait(true);
+    try {
+      await task();
+      edit(null);
+    } catch (e) {
+      report(e);
+    } finally {
+      wait(false);
+    }
+  }
   const [pendingDelete, setPendingDelete] = useState<EpisodeRecord | null>(null);
   const [query, setQuery] = useState('');
   const [modeFilter, setModeFilter] = useState<'all' | StudioMode>('all');
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return episodes.filter((ep) => {
-      if (modeFilter !== 'all' && ep.mode !== modeFilter) return false;
-      if (!q) return true;
-      return (
-        ep.title.toLowerCase().includes(q) ||
-        ep.sourceText.toLowerCase().includes(q) ||
-        (ep.mode === 'podcast' && ep.turns.some((turn) => turn.text.toLowerCase().includes(q))) ||
-        ep.hosts.some((h) => h.name.toLowerCase().includes(q))
-      );
-    });
-  }, [episodes, query, modeFilter]);
+    return episodes
+      .filter((ep) => {
+        if (
+          (filter === 'favorites' && !ep.favorite) ||
+          (filter === 'recent' && !ep.opened) ||
+          (filter.startsWith('folder:') && ep.folder !== filter.slice(7))
+        )
+          return false;
+        if (modeFilter !== 'all' && ep.mode !== modeFilter) return false;
+        if (!q) return true;
+        return (
+          ep.tags?.some((t) => t.toLowerCase().includes(q)) ||
+          ep.title.toLowerCase().includes(q) ||
+          ep.sourceText.toLowerCase().includes(q) ||
+          (ep.mode === 'podcast' && ep.turns.some((turn) => turn.text.toLowerCase().includes(q))) ||
+          ep.hosts.some((h) => h.name.toLowerCase().includes(q))
+        );
+      })
+      .sort((a, b) => (filter === 'recent' ? (b.opened ?? 0) - (a.opened ?? 0) : 0));
+  }, [episodes, query, modeFilter, filter]);
 
   const openStudio = (
     <button
@@ -89,6 +134,90 @@ export function SavedLibrary({
         {episodes.length > 0 && openStudio}
       </div>
 
+      <fieldset disabled={busy} className="vp mb-5 flex flex-wrap items-center gap-2">
+        <label>
+          <span className="sr-only">Project collection</span>
+          <select value={filter} onChange={(e) => choose(e.target.value)}>
+            <option value="">All projects</option>
+            <option value="recent">Recently opened</option>
+            <option value="favorites">Favorites</option>
+            {[...new Set(episodes.map((p) => p.folder).filter(Boolean))].map((f) => (
+              <option key={f} value={'folder:' + f}>
+                {f}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button onClick={() => run(() => backup())}>Back up library</button>
+        <button onClick={() => picker.current?.click()}>Restore backup</button>
+        <input
+          ref={picker}
+          type="file"
+          hidden
+          accept=".voicepress"
+          aria-label="Import backup"
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            e.target.value = '';
+            if (file) void run(() => restore(file));
+          }}
+        />
+        {busy && <span role="status">Processing archive…</span>}
+      </fieldset>
+      {editing && (
+        <Sheet title="Project details" close={() => edit(null)}>
+          <fieldset disabled={busy} className="grid gap-4">
+            <label>
+              Title
+              <input
+                value={editing.title}
+                onChange={(e) => edit({ ...editing, title: e.target.value })}
+              />
+            </label>
+            <label>
+              Folder
+              <input
+                placeholder="Enter a new or existing folder"
+                list="folders"
+                value={editing.folder || ''}
+                onChange={(e) => edit({ ...editing, folder: e.target.value })}
+              />
+            </label>
+            <datalist id="folders">
+              {[...new Set(episodes.map((p) => p.folder))].map((f) => f && <option key={f}>{f}</option>)}
+            </datalist>
+            <label>
+              Tags, separated by commas
+              <input
+                value={editing.tags?.join(',') || ''}
+                onChange={(e) => edit({ ...editing, tags: e.target.value.split(',') })}
+              />
+            </label>
+            <div className="flex flex-wrap gap-2">
+              <button
+                className="primary"
+                onClick={() => {
+                  change({
+                    ...editing,
+                    folder: editing.folder?.trim(),
+                    tags: editing.tags?.map((x) => x.trim()).filter(Boolean),
+                  });
+                  edit(null);
+                  notify('Project updated');
+                }}
+              >
+                Save details
+              </button>
+              <button onClick={() => run(() => restore(episodes.find((p) => p.id === editing.id)!))}>
+                Duplicate
+              </button>
+              <button onClick={() => run(() => backup(episodes.find((p) => p.id === editing.id)))}>
+                Back up project
+              </button>
+            </div>
+          </fieldset>
+        </Sheet>
+      )}
       {episodes.length === 0 ? (
         <div className="rounded-2xl border border-line bg-surface px-5 py-12 text-center shadow-xs sm:py-20">
           <LibraryArtwork />
@@ -122,8 +251,13 @@ export function SavedLibrary({
               ))}
             </div>
             <div className="relative sm:w-64 lg:w-80">
-              <Search aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-ink-muted" />
-              <label htmlFor="library-search" className="sr-only">Search saved episodes</label>
+              <Search
+                aria-hidden="true"
+                className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-ink-muted"
+              />
+              <label htmlFor="library-search" className="sr-only">
+                Search saved episodes
+              </label>
               <input
                 id="library-search"
                 type="search"
@@ -144,6 +278,7 @@ export function SavedLibrary({
                   type="button"
                   onClick={() => {
                     setQuery('');
+                    choose('');
                     setModeFilter('all');
                   }}
                   className="mt-3 min-h-10 rounded-lg border border-line bg-canvas px-4 text-[13px] font-semibold text-ink transition-colors hover:border-accent hover:text-accent"
@@ -161,18 +296,23 @@ export function SavedLibrary({
                     : `${episode.narrator.voice} · ${episode.narrator.language}`;
                   const Icon = dialogue ? MessagesSquare : Mic;
                   return (
-                    <li key={episode.id} className="flex flex-col gap-4 p-4 sm:p-5 md:flex-row md:items-center lg:gap-5 lg:p-6">
+                    <li
+                      key={episode.id}
+                      className="flex flex-col gap-4 p-4 sm:p-5 md:flex-row md:items-center lg:gap-5 lg:p-6"
+                    >
                       <div className="flex min-w-0 flex-1 items-start gap-3 sm:gap-4">
                         <span className="grid size-10 shrink-0 place-items-center rounded-xl border border-line bg-canvas text-accent sm:size-12">
                           <Icon aria-hidden="true" className="size-5" />
                         </span>
                         <div className="min-w-0">
                           <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-ink-secondary">
-                            {dialogue ? 'Two-Host Dialogue' : 'Text to Speech'}
+                            {dialogue ? 'Dialogue' : 'Text to Speech'}
                             {episode.hasAudio ? (
                               <span className="inline-flex items-center gap-1 text-accent">
                                 <AudioLines aria-hidden="true" className="size-3.5" />
-                                {episode.durationSeconds ? formatTimecode(episode.durationSeconds) : 'Audio'}
+                                {episode.durationSeconds
+                                  ? formatTimecode(episode.durationSeconds)
+                                  : 'Audio'}
                               </span>
                             ) : (
                               <span className="inline-flex items-center gap-1 rounded-md bg-surface-muted px-2 py-0.5 text-[11px] font-semibold">
@@ -187,12 +327,30 @@ export function SavedLibrary({
                           >
                             {title}
                           </button>
+                          <div className="vp my-2 flex flex-wrap items-center gap-2 wrap-anywhere">
+                            <button
+                              aria-label={'Favorite ' + title}
+                              aria-pressed={!!episode.favorite}
+                              onClick={() => change({ ...episode, favorite: !episode.favorite })}
+                            >
+                              <Star size={14} fill={episode.favorite ? 'currentColor' : 'none'} />
+                            </button>
+                            <button onClick={() => edit(episode)}>
+                              <FolderOpen size={15} />
+                              Manage
+                            </button>
+                            {episode.folder} {episode.tags?.map((t) => '#' + t).join(' ')}
+                          </div>
                           <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs leading-5 text-ink-secondary">
                             <span className="wrap-anywhere">{cast}</span>
-                            <span>{episode.wordCount} {episode.wordCount === 1 ? 'word' : 'words'}</span>
+                            <span>
+                              {episode.wordCount} {episode.wordCount === 1 ? 'word' : 'words'}
+                            </span>
                             <time dateTime={episode.updatedAt}>
                               {new Date(episode.updatedAt).toLocaleDateString(undefined, {
-                                month: 'short', day: 'numeric', year: 'numeric',
+                                month: 'short',
+                                day: 'numeric',
+                                year: 'numeric',
                               })}
                             </time>
                           </div>
@@ -228,9 +386,11 @@ export function SavedLibrary({
                         </button>
                         {episode.hasAudio && (
                           <ExportMenu
-                            canExportCaptions={dialogue
-                              ? episode.turns.some((turn) => turn.text.trim().length > 0)
-                              : episode.sourceText.trim().length > 0}
+                            canExportCaptions={
+                              dialogue
+                                ? episode.turns.some((turn) => turn.text.trim().length > 0)
+                                : episode.sourceText.trim().length > 0
+                            }
                             placement="top"
                             compactIconOnly
                             buttonLabel="Export"

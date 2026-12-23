@@ -247,7 +247,7 @@ export function PronunciationDrawer({
               </h2>
             </div>
             <p className="mt-1 text-xs leading-relaxed text-[#68707A]">
-              Override how brand names, acronyms, and tricky terms are spoken across Text to Speech and Two-Host Dialogue.
+              Override how brand names, acronyms, and tricky terms are spoken across Text to Speech and Dialogue.
             </p>
           </div>
           <button

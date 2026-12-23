@@ -1,3 +1,4 @@
+import {loadData,type Clip} from '../utils/production';
 import { useEffect, useRef, useState } from 'react';
 import {
   AudioLines,
@@ -23,12 +24,11 @@ import {
   isPolishActive,
 } from '../utils/audioPolish';
 import {
-  buildDialogueCaptions,
+  clipCaptions,buildDialogueCaptions,
   buildNarrationCaptions,
   formatCaptionsAsSrt,
   formatCaptionsAsVtt,
 } from '../utils/captionUtils';
-import { encodeWavBlobToMp3 } from '../utils/mp3Encoder';
 import { formatTimecode, sanitizeExportFilename } from '../utils/scriptUtils';
 import { ExportMenu, type ExportFormat } from './ExportMenu';
 import { PolishPopover } from './PolishPopover';
@@ -123,7 +123,7 @@ export function AudioDock({
     return () => {
       cancelled = true;
     };
-  }, [activeAudio, polishSettings, previewPolished]);
+  }, [activeAudio?.wavBlob, polishSettings, previewPolished]);
 
   const effectiveAudioUrl =
     previewPolished && polishedAudio ? polishedAudio.url : activeAudio?.audioUrl;
@@ -160,7 +160,7 @@ export function AudioDock({
     return () => {
       cancelled = true;
     };
-  }, [activeAudio, previewPolished, polishedAudio]);
+  }, [effectiveWavBlob]);
 
   useEffect(() => {
     const audio = audioRef.current;
@@ -301,7 +301,7 @@ export function AudioDock({
         triggerWavDownload(baseBlob, sanitizeExportFilename(activeAudio.title, 'wav'));
         return;
       }
-      const mp3Blob = await encodeWavBlobToMp3(baseBlob, 128);
+      const mp3Blob = await (await import('../utils/mp3Encoder')).encodeWavBlobToMp3(baseBlob, 128);
       triggerFileDownload(mp3Blob, sanitizeExportFilename(activeAudio.title, 'mp3'));
       return;
     }
@@ -317,7 +317,8 @@ export function AudioDock({
       throw new Error('Audio duration is not ready yet. Press play once or try again.');
     }
 
-    const cues =
+    const cuts=activeAudio.takeId?await loadData<Clip[]>('edit:'+activeAudio.episodeId+':'+activeAudio.takeId+':cuts',[]):[];
+    const cues = cuts.length?clipCaptions(cuts,activeAudio.mode==='podcast'?activeAudio.hostsSnapshot:undefined):
       activeAudio.mode === 'podcast' &&
       activeAudio.turnsSnapshot &&
       activeAudio.hostsSnapshot
@@ -463,7 +464,7 @@ export function AudioDock({
           <button
             type="button"
             onClick={cycleRate}
-            aria-label={`Playback speed ${playbackRate}x. Click to change`}
+            aria-label={`Playback speed ${playbackRate}×. Click to change`}
             title="Change playback speed"
             className="h-10 w-11 min-[360px]:w-12 rounded-lg border border-line bg-canvas font-mono text-xs font-semibold text-ink tabular-nums transition-colors hover:border-accent hover:text-accent"
           >

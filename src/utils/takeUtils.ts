@@ -44,7 +44,7 @@ export function createAudioTakeRecord(params: {
   durationSeconds?: number;
   sourceSnapshot?: string;
   turnsSnapshot?: DialogueTurn[];
-  hostsSnapshot?: [HostConfig, HostConfig];
+  hostsSnapshot?: HostConfig[];
   isMaster?: boolean;
 }): AudioTakeRecord {
   const takeNumber = nextTakeNumber(params.existingTakes, params.episodeId);

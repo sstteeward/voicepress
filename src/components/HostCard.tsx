@@ -1,3 +1,4 @@
+import {DeliveryFields} from './DeliveryFields';
 import { useState } from 'react';
 import type { GeminiVoice, HostConfig } from '../types/studio';
 import { VOICE_PROFILES, VOICE_STYLE_PRESETS } from '../data/voices';
@@ -138,6 +139,7 @@ export function HostCard({ host, label, onChange }: HostCardProps) {
           className="w-full resize-none rounded-lg border border-[#D4D9DF] bg-white px-2.5 py-1.5 text-[12.5px] leading-snug text-[#111315] placeholder:text-[#8A929B] transition-colors hover:border-[#9CA3AF] focus:border-[#C43A28] focus:outline-none"
         />
       </div>
+      <DeliveryFields host value={host} change={onChange}/>
     </section>
   );
 }

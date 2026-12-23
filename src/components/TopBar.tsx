@@ -1,3 +1,4 @@
+import {Preferences} from './Preferences';
 import type { AppView } from '../types/studio';
 import { PWAInstallButton } from './PWAInstallButton';
 import { Wordmark } from './Wordmark';
@@ -24,7 +25,7 @@ export function TopBar({
       <div className="mx-auto grid max-w-[1280px] grid-cols-[1fr_auto] items-center px-4 pt-2 sm:flex sm:h-[72px] sm:justify-between sm:gap-4 sm:px-6 sm:pt-0 lg:px-8 2xl:max-w-[1440px]">
         <button
           type="button"
-          aria-label="Voicepress"
+
           onClick={() => onSelectView('studio')}
           className="min-h-11 justify-self-start rounded-md transition-opacity hover:opacity-80"
         >
@@ -50,7 +51,7 @@ export function TopBar({
             </button>
           ))}
         </nav>
-        <PWAInstallButton variant="header" />
+        <div className="flex items-center gap-1"><Preferences/><PWAInstallButton variant="header" /></div>
       </div>
     </header>
   );

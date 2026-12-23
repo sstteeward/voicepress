@@ -8,17 +8,19 @@ export type GeminiVoice = 'Puck' | 'Charon' | 'Kore' | 'Fenrir' | 'Zephyr';
 
 export type NarratorEngine = 'lite' | 'expressive';
 
-export type SpeakerRole = 'A' | 'B';
+export type SpeakerRole = string;
+export interface Delivery {
+  emotion?: string;
+  speed?: number;
+  pitch?: number;
+}
 
-export type ScriptTone =
-  | 'conversational'
-  | 'analytical'
-  | 'newsbrief'
-  | 'debate';
+export type ScriptTone = 'conversational' | 'analytical' | 'newsbrief' | 'debate';
 
 export type ScriptLength = 'short' | 'medium' | 'full';
 
-export interface HostConfig {
+export interface HostConfig extends Delivery {
+  language?: string;
   role: SpeakerRole;
   name: string;
   voice: GeminiVoice;
@@ -27,7 +29,7 @@ export interface HostConfig {
   avatarUrl: string;
 }
 
-export interface NarratorConfig {
+export interface NarratorConfig extends Delivery {
   voice: GeminiVoice;
   engine: NarratorEngine;
   language: string;
@@ -70,6 +72,10 @@ export interface SampleTemplate {
 }
 
 export interface EpisodeRecord {
+  favorite?: boolean;
+  folder?: string;
+  tags?: string[];
+  opened?: number;
   id: string;
   title: string;
   mode: StudioMode;
@@ -77,7 +83,7 @@ export interface EpisodeRecord {
   updatedAt: string;
   sourceText: string;
   turns: DialogueTurn[];
-  hosts: [HostConfig, HostConfig];
+  hosts: HostConfig[];
   narrator: NarratorConfig;
   wordCount: number;
   durationSeconds: number | null;
@@ -95,7 +101,7 @@ export interface ActiveAudioState {
   wavBlob: Blob;
   durationSeconds: number;
   turnsSnapshot?: DialogueTurn[];
-  hostsSnapshot?: [HostConfig, HostConfig];
+  hostsSnapshot?: HostConfig[];
   sourceSnapshot?: string;
 }
 
@@ -129,7 +135,7 @@ export interface AudioTakeRecord {
   isMaster: boolean;
   sourceSnapshot?: string;
   turnsSnapshot?: DialogueTurn[];
-  hostsSnapshot?: [HostConfig, HostConfig];
+  hostsSnapshot?: HostConfig[];
 }
 
 export type AudioBedId = 'none' | 'warm-pad' | 'soft-pulse' | 'quiet-drone';
@@ -143,7 +149,7 @@ export interface AudioPolishSettings {
   normalizeLoudness: boolean;
 }
 
-export interface NarratorPreset {
+export interface NarratorPreset extends Delivery {
   id: string;
   name: string;
   voice: GeminiVoice;
@@ -157,7 +163,7 @@ export interface NarratorPreset {
 export interface CastProfile {
   id: string;
   name: string;
-  hosts: [HostConfig, HostConfig];
+  hosts: HostConfig[];
   scriptTone: ScriptTone;
   scriptLength: ScriptLength;
   includeCues: boolean;
@@ -180,7 +186,7 @@ export interface AutosaveDraft {
   title: string;
   sourceText: string;
   turns: DialogueTurn[];
-  hosts: [HostConfig, HostConfig];
+  hosts: HostConfig[];
   narrator: NarratorConfig;
   updatedAt: string;
 }

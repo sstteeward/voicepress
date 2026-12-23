@@ -55,7 +55,7 @@ export function PWAInstallButton({ variant = 'header' }: { variant?: 'header' | 
       type="button"
       onClick={openGuide}
       aria-haspopup="dialog"
-      aria-label={variant === 'header' ? 'Install Voicepress app' : undefined}
+      aria-label={variant === 'header' ? 'Install App · Voicepress' : undefined}
       className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-line bg-canvas px-3 text-[13px] font-semibold whitespace-nowrap text-ink transition-colors hover:border-accent hover:text-accent"
     >
       <Download className="size-3.5 text-accent" aria-hidden="true" />
