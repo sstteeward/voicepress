@@ -129,8 +129,9 @@ export interface ImportUrlResponse {
   sourceUrl: string;
 }
 
-export async function importArticleFromUrl(url: string): Promise<ImportUrlResponse> {
+export async function importArticleFromUrl(url: string, signal?: AbortSignal): Promise<ImportUrlResponse> {
   const response = await fetch('/api/import/url', {
+    signal,
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ url }),

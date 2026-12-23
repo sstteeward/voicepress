@@ -19,7 +19,7 @@
 }
 
 @layer base {
-  html:has(.install-guide[open]) {
+  html:has(dialog[open]) {
     overflow: hidden;
   }
 
