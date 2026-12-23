@@ -63,12 +63,19 @@ export function usePWAInstall() {
 
   const install = async (): Promise<boolean> => {
     if (!deferredPrompt) return false;
+<<<<<<< HEAD
     // The browser only permits one prompt per beforeinstallprompt event.
     setDeferredPrompt(null);
+=======
+>>>>>>> 7865b27fe90f3c6f2dee93b3814b2e6bd43ce730
     await deferredPrompt.prompt();
     const { outcome } = await deferredPrompt.userChoice;
     if (outcome === 'accepted') {
       setIsInstalled(true);
+<<<<<<< HEAD
+=======
+      setDeferredPrompt(null);
+>>>>>>> 7865b27fe90f3c6f2dee93b3814b2e6bd43ce730
       return true;
     }
     return false;
