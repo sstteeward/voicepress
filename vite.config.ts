@@ -5,9 +5,21 @@ import path from 'path';
 import {defineConfig} from 'vite';
 import {VitePWA} from 'vite-plugin-pwa';
 
+import {buildRobotsTxt, buildSitemapXml} from './src/utils/sitemapUtils.ts';
+
 export default defineConfig(() => {
   return {
     plugins: [
+      {
+        name: 'voicepress-sitemap',
+        apply: 'build',
+        generateBundle() {
+          if (!process.env.VERCEL) return;
+          const origin = 'https://voicepress.vercel.app';
+          this.emitFile({type: 'asset', fileName: 'sitemap.xml', source: buildSitemapXml(origin)});
+          this.emitFile({type: 'asset', fileName: 'robots.txt', source: buildRobotsTxt(origin)});
+        },
+      },
       react(),
       tailwindcss(),
       VitePWA({
