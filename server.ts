@@ -118,9 +118,10 @@ async function metered<T>(
   }, options);
 }
 
-async function startServer() {
+function createApi() {
   const app = express();
   app.use(express.json({ limit: '22mb' }));
+  app.get('/api/health', (_req, res) => res.json({ ok: true }));
 
   const resolvePublicOrigin = (req: express.Request): string => {
     if (process.env.APP_URL && process.env.APP_URL.trim()) {
@@ -847,6 +848,13 @@ async function startServer() {
     }
   });
 
+  return app;
+}
+
+const app = createApi();
+export default app;
+
+async function startServer() {
   const isProd = process.env.NODE_ENV === 'production';
   const distDir = path.resolve(__dirname, 'dist');
 
@@ -901,7 +909,10 @@ async function startServer() {
   });
 }
 
-startServer().catch((err) => {
-  console.error('Failed to start server:', err);
-  process.exit(1);
-});
+// Vercel imports the app and manages its own HTTP listener.
+if (process.argv[1] && path.resolve(process.argv[1]) === __filename) {
+  startServer().catch((err) => {
+    console.error('Failed to start server:', err);
+    process.exit(1);
+  });
+}
